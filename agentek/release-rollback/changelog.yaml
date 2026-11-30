@@ -1,0 +1,6 @@
+version: 0.9.917
+module: sds-replicated-volume
+en:
+  summary: "Restore the original cleaner with manual satellite rollout."
+ru:
+  summary: "Возвращает исходный cleaner и сохраняет ручное обновление satellite."
