@@ -2,10 +2,15 @@
 set -euo pipefail
 
 EXPECTED_BASE_ID="sha256:e7e53c537ae45cca8ea11fd28c02cfe11b7151bdf8de684e14d82b7dbf74cb7d"
+EXPECTED_BASE_REVISION="8484788effb0d0260a6f226dac3d6b719cb98ea8"
 : "${BASE_MODULE_IMAGE:?Set BASE_MODULE_IMAGE to the locally available v0.9.15 module image}"
 : "${OUTPUT_MODULE_IMAGE:?Set OUTPUT_MODULE_IMAGE to the desired local image tag}"
 
 cd "$(dirname "$0")/.."
+if ! git merge-base --is-ancestor "$EXPECTED_BASE_REVISION" HEAD; then
+  echo "The source revision is not based on the expected module release" >&2
+  exit 1
+fi
 base_id="$(docker image inspect "$BASE_MODULE_IMAGE" --format '{{.Id}}')"
 if [[ "$base_id" != "$EXPECTED_BASE_ID" ]]; then
   echo "Unexpected base module image: $base_id" >&2
