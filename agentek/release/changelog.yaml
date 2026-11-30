@@ -1,4 +1,4 @@
-version: 0.9.16-agentek.1
+version: 0.9.916
 module: sds-replicated-volume
 en:
   summary: "Preserve DRBD configuration when LINSTOR does not return a valid resource list."

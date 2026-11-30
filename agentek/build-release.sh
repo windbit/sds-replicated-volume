@@ -2,14 +2,29 @@
 set -euo pipefail
 
 EXPECTED_BASE_ID="sha256:d7d3e4727897b1bd99edc7638808671cf5231929d4993bf986f5600b5b3e7278"
-EXPECTED_BUNDLE_ID="sha256:b38f0ca0e3de98d0d26d005285f52a4d3c8c8ca30d2dd912e459bd0543ce9fb2"
-EXPECTED_BUNDLE_REVISION="3194288efce4eeb636e5c4d1dfce1e89556f2de1"
 : "${BASE_RELEASE_IMAGE:?Set BASE_RELEASE_IMAGE to the locally available v0.9.15 release image}"
 : "${BUNDLE_MODULE_IMAGE:?Set BUNDLE_MODULE_IMAGE to the tested module bundle}"
 : "${OUTPUT_RELEASE_IMAGE:?Set OUTPUT_RELEASE_IMAGE to the desired local image tag}"
+RELEASE_VARIANT="${RELEASE_VARIANT:-hotfix}"
+case "$RELEASE_VARIANT" in
+  hotfix)
+    EXPECTED_BUNDLE_ID="sha256:b38f0ca0e3de98d0d26d005285f52a4d3c8c8ca30d2dd912e459bd0543ce9fb2"
+    EXPECTED_BUNDLE_REVISION="3194288efce4eeb636e5c4d1dfce1e89556f2de1"
+    METADATA_DIR="agentek/release"
+    ;;
+  rollback)
+    EXPECTED_BUNDLE_ID="sha256:f297f77fa2bfc6435da4e297648205c514bfbd3e5a91f577741508961a44610f"
+    EXPECTED_BUNDLE_REVISION="00bc4d8927e2784bc84aeb3e31df811ffd6e3e1c"
+    METADATA_DIR="agentek/release-rollback"
+    ;;
+  *)
+    echo "Unsupported release variant: $RELEASE_VARIANT" >&2
+    exit 1
+    ;;
+esac
 
 cd "$(dirname "$0")/.."
-git show HEAD:agentek/release/version.json | python3 agentek/validate-release-version.py
+git show "HEAD:$METADATA_DIR/version.json" | python3 agentek/validate-release-version.py
 if ! git merge-base --is-ancestor "$EXPECTED_BUNDLE_REVISION" HEAD; then
   echo "The source revision does not include the tested module bundle" >&2
   exit 1
@@ -25,18 +40,21 @@ if [[ "$bundle_id" != "$EXPECTED_BUNDLE_ID" || "$bundle_revision" != "$EXPECTED_
   echo "Unexpected module bundle revision: $bundle_revision" >&2
   exit 1
 fi
-if ! git diff --quiet HEAD -- agentek/release || ! git diff --cached --quiet -- agentek/release; then
+if ! git diff --quiet HEAD -- agentek/release agentek/release-rollback || ! git diff --cached --quiet -- agentek/release agentek/release-rollback; then
   echo "Commit release metadata before building" >&2
   exit 1
 fi
-if [[ -n "$(git ls-files --others --exclude-standard -- agentek/release)" ]]; then
+if [[ -n "$(git ls-files --others --exclude-standard -- agentek/release agentek/release-rollback)" ]]; then
   echo "Untracked release files are present" >&2
   exit 1
 fi
 
 build_dir="$(mktemp -d -t agentek-sds-release.XXXXXXXX)"
 trap 'rm -rf -- "${build_dir:?}"' EXIT
-git archive HEAD agentek/release | tar -x -C "$build_dir" --strip-components=2
+git archive HEAD agentek/release agentek/release-rollback | tar -x -C "$build_dir"
+cp "$build_dir/agentek/release/Dockerfile" "$build_dir/Dockerfile"
+cp "$build_dir/$METADATA_DIR/version.json" "$build_dir/version.json"
+cp "$build_dir/$METADATA_DIR/changelog.yaml" "$build_dir/changelog.yaml"
 docker build \
   --file "$build_dir/Dockerfile" \
   --build-arg "BASE_RELEASE_IMAGE=$BASE_RELEASE_IMAGE" \

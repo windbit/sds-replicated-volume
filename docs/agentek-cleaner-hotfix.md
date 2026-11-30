@@ -30,7 +30,7 @@ bash agentek/build-bundle.sh
 
 ## Сборка тестового release
 
-**Сборка release заблокирована:** опубликованная версия `v0.9.16-agentek.1` не поддерживается Deckhouse `v1.77.8`. Сборщик требует полную версию `vMAJOR.MINOR.PATCH`; новую версию выбери после проверки конфликтов с upstream и процедуры отката. Сборщик также проверяет базовый release и точный протестированный bundle.
+**Тестовые версии `v0.9.916` и `v0.9.917` используют формат, который принимает Deckhouse `v1.77.8`.** Перед публикацией в рабочий канал проверь конфликт версий с upstream и процедуру возврата на официальный source: версия форка выше установленной официальной. Сборщик проверяет базовый release и соответствующий bundle.
 
 ```bash
 docker tag sha256:d7d3e4727897b1bd99edc7638808671cf5231929d4993bf986f5600b5b3e7278 agentek-sds-release-base:v0915
@@ -40,3 +40,5 @@ BUNDLE_MODULE_IMAGE=registry.agentek.dev/agentek-modules/sds-replicated-volume:d
 OUTPUT_RELEASE_IMAGE=agentek-sds-release:local \
 bash agentek/build-release.sh
 ```
+
+Промежуточный release собирай с `RELEASE_VARIANT=rollback` и bundle `registry.agentek.dev/agentek-modules/sds-replicated-volume:dev-rollback-00bc4d8`. Подготовленный bundle и формат версии не подтверждают механизм отката в Deckhouse.
