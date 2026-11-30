@@ -9,6 +9,7 @@ EXPECTED_BUNDLE_REVISION="3194288efce4eeb636e5c4d1dfce1e89556f2de1"
 : "${OUTPUT_RELEASE_IMAGE:?Set OUTPUT_RELEASE_IMAGE to the desired local image tag}"
 
 cd "$(dirname "$0")/.."
+git show HEAD:agentek/release/version.json | python3 agentek/validate-release-version.py
 if ! git merge-base --is-ancestor "$EXPECTED_BUNDLE_REVISION" HEAD; then
   echo "The source revision does not include the tested module bundle" >&2
   exit 1
