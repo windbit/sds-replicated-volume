@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+EXPECTED_BASE_ID="sha256:e7e53c537ae45cca8ea11fd28c02cfe11b7151bdf8de684e14d82b7dbf74cb7d"
+: "${BASE_MODULE_IMAGE:?Set BASE_MODULE_IMAGE to the locally available v0.9.15 module image}"
+: "${OUTPUT_MODULE_IMAGE:?Set OUTPUT_MODULE_IMAGE to the desired local image tag}"
+
+cd "$(dirname "$0")/.."
+base_id="$(docker image inspect "$BASE_MODULE_IMAGE" --format '{{.Id}}')"
+if [[ "$base_id" != "$EXPECTED_BASE_ID" ]]; then
+  echo "Unexpected base module image: $base_id" >&2
+  exit 1
+fi
+if ! git diff --quiet HEAD -- templates files || ! git diff --cached --quiet -- templates files; then
+  echo "Commit template and cleaner changes before building" >&2
+  exit 1
+fi
+if [[ -n "$(git ls-files --others --exclude-standard -- templates files)" ]]; then
+  echo "Untracked template or cleaner files are present" >&2
+  exit 1
+fi
+
+revision="$(git rev-parse HEAD)"
+build_dir="$(mktemp -d -t agentek-sds-bundle.XXXXXXXX)"
+trap 'rm -rf -- "${build_dir:?}"' EXIT
+git archive HEAD templates files agentek/Dockerfile.bundle agentek/Dockerfile.bundle.dockerignore | tar -x -C "$build_dir"
+docker build \
+  --file "$build_dir/agentek/Dockerfile.bundle" \
+  --build-arg "BASE_MODULE_IMAGE=$BASE_MODULE_IMAGE" \
+  --label "org.opencontainers.image.revision=$revision" \
+  --tag "$OUTPUT_MODULE_IMAGE" \
+  "$build_dir"

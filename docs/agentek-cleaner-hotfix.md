@@ -16,3 +16,13 @@ git diff --check
 ```
 
 Проверки рендера используют `helm` и Python-пакет `PyYAML`. Перед переключением источника проверь отдельный кластер: исходные digest контроллеров и satellite, поддержку ModuleSource выбранным реестром, доступность образов на чистой ноде и поведение cleaner при недоступном LINSTOR.
+
+## Сборка bundle
+
+Сборщик добавляет шаблоны и скрипт к исходному bundle `v0.9.15`; содержимое `images_digests.json`, бинарные hooks и остальные файлы остаются из базового образа. Перед сборкой загрузи базовый bundle в Docker и закоммить изменения: скрипт проверяет его image ID и чистоту файлов сборки.
+
+```bash
+BASE_MODULE_IMAGE=sha256:e7e53c537ae45cca8ea11fd28c02cfe11b7151bdf8de684e14d82b7dbf74cb7d \
+OUTPUT_MODULE_IMAGE=agentek-sds-module:local \
+bash agentek/build-bundle.sh
+```
