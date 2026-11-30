@@ -1,4 +1,4 @@
-ARG BASE_MODULE_IMAGE
+ARG BASE_MODULE_IMAGE=agentek-sds-base:v0915
 FROM ${BASE_MODULE_IMAGE}
 COPY templates/ /templates/
 COPY files/ /files/

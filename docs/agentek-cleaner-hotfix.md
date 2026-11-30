@@ -22,7 +22,8 @@ git diff --check
 Сборщик добавляет шаблоны и скрипт к исходному bundle `v0.9.15`; содержимое `images_digests.json`, бинарные hooks и остальные файлы остаются из базового образа. Перед сборкой загрузи базовый bundle в Docker и закоммить изменения: скрипт проверяет его image ID и чистоту файлов сборки.
 
 ```bash
-BASE_MODULE_IMAGE=sha256:e7e53c537ae45cca8ea11fd28c02cfe11b7151bdf8de684e14d82b7dbf74cb7d \
+docker tag sha256:e7e53c537ae45cca8ea11fd28c02cfe11b7151bdf8de684e14d82b7dbf74cb7d agentek-sds-base:v0915
+BASE_MODULE_IMAGE=agentek-sds-base:v0915 \
 OUTPUT_MODULE_IMAGE=agentek-sds-module:local \
 bash agentek/build-bundle.sh
 ```
