@@ -1,0 +1,12 @@
+{{- if not .Values.sdsReplicatedVolume.internal.newControlPlane }}
+{{- $cleaner := .Files.Get "files/linstor-cleaner.py" | required "files/linstor-cleaner.py is required" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: linstor-cleaner-hotfix
+  namespace: d8-{{ .Chart.Name }}
+  {{- include "helm_lib_module_labels" (list . (dict "app" "linstor-node")) | nindent 2 }}
+data:
+  cleaner.py: |
+    {{- $cleaner | nindent 4 }}
+{{- end }}

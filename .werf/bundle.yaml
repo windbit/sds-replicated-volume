@@ -83,6 +83,7 @@ git:
       - charts
       - crds
       - docs
+      - files
       - hooks
       - monitoring
       - templates

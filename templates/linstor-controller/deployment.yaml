@@ -143,7 +143,7 @@ spec:
                 key: MASTER_PASSPHRASE
                 name: linstor-passphrase
           {{- end }}
-        image: {{ include "helm_lib_module_image" (list . "linstorServer") }}
+        image: {{ include "agentek_sds_module_image" (list . "linstorServer") }}
         imagePullPolicy: IfNotPresent
         livenessProbe:
           exec:
