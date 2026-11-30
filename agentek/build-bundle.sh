@@ -16,6 +16,10 @@ if ! git merge-base --is-ancestor "$EXPECTED_BASE_REVISION" HEAD; then
   echo "The source revision is not based on the expected module release" >&2
   exit 1
 fi
+if [[ "$BUNDLE_VARIANT" == "hotfix" ]] && ! git diff --quiet "$EXPECTED_BASE_REVISION" HEAD -- images/oldcontroller; then
+  echo "The hotfix bundle reuses the upstream controller image and cannot include controller source changes" >&2
+  exit 1
+fi
 base_id="$(docker image inspect "$BASE_MODULE_IMAGE" --format '{{.Id}}')"
 if [[ "$base_id" != "$EXPECTED_BASE_ID" ]]; then
   echo "Unexpected base module image: $base_id" >&2
