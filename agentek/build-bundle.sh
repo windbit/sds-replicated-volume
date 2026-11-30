@@ -35,7 +35,7 @@ build_dir="$(mktemp -d -t agentek-sds-bundle.XXXXXXXX)"
 trap 'rm -rf -- "${build_dir:?}"' EXIT
 git archive HEAD templates files agentek/Dockerfile.bundle agentek/Dockerfile.bundle.dockerignore agentek/rollback-bridge | tar -x -C "$build_dir"
 if [[ "$BUNDLE_VARIANT" == "rollback" ]]; then
-  cp "$build_dir/agentek/rollback-bridge/daemonset.yaml" "$build_dir/templates/linstor-node/daemonset.yaml"
+  patch --batch --forward --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/daemonset.patch"
 fi
 docker build \
   --file "$build_dir/agentek/Dockerfile.bundle" \
