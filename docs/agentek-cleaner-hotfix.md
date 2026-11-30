@@ -27,3 +27,16 @@ BASE_MODULE_IMAGE=agentek-sds-base:v0915 \
 OUTPUT_MODULE_IMAGE=agentek-sds-module:local \
 bash agentek/build-bundle.sh
 ```
+
+## Сборка тестового release
+
+Release содержит метаданные и определения `v0.9.15` с версией форка `v0.9.16-agentek.1`. Сборщик проверяет базовый release и точный протестированный bundle; версию и оба образа сначала проверь на отдельном кластере вместе с переключением и откатом.
+
+```bash
+docker tag sha256:d7d3e4727897b1bd99edc7638808671cf5231929d4993bf986f5600b5b3e7278 agentek-sds-release-base:v0915
+docker pull registry.agentek.dev/agentek-modules/sds-replicated-volume:dev-3194288
+BASE_RELEASE_IMAGE=agentek-sds-release-base:v0915 \
+BUNDLE_MODULE_IMAGE=registry.agentek.dev/agentek-modules/sds-replicated-volume:dev-3194288 \
+OUTPUT_RELEASE_IMAGE=agentek-sds-release:v0.9.16-agentek.1 \
+bash agentek/build-release.sh
+```
