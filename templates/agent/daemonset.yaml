@@ -82,7 +82,7 @@ spec:
       hostNetwork: true
       containers:
       - name: agent
-        image: {{ include "helm_lib_module_image" (list . "agent") }}
+        image: {{ include "agentek_sds_module_image" (list . "agent") }}
         imagePullPolicy: IfNotPresent
         readinessProbe:
           httpGet:
@@ -203,7 +203,7 @@ spec:
             {{- end }}
         {{- include "helm_lib_module_container_security_context_pss_restricted_flexible" (dict "ro" true "seccompProfile" true) | nindent 8 }}
       - name: drbd-prometheus-exporter
-        image: {{ include "helm_lib_module_image" (list . "drbdReactor") }}
+        image: {{ include "agentek_sds_module_image" (list . "drbdReactor") }}
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3

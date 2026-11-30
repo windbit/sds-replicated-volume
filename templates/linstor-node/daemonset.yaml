@@ -98,6 +98,7 @@ spec:
         {{- end }}
       annotations:
         kubectl.kubernetes.io/default-container: linstor-satellite
+        checksum/linstor-cleaner-hotfix: {{ .Files.Get "files/linstor-cleaner.py" | required "files/linstor-cleaner.py is required" | sha256sum }}
     spec:
       {{- include "helm_lib_priority_class" (tuple . "cluster-medium") | nindent 6 }}
       {{- include "helm_lib_tolerations" (tuple . "any-node" "storage-problems") | nindent 6 }}
@@ -115,7 +116,7 @@ spec:
             value: "9.2.0"
           - name: WAITING_MSG
             value: "Waiting for DRBD version >= 9.2.0 on host"
-        image: {{ include "helm_lib_module_image" (list . "linstorDrbdWait") }}
+        image: {{ include "agentek_sds_module_image" (list . "linstorDrbdWait") }}
         imagePullPolicy: IfNotPresent
         name: wait-drbd-ver-9-2
         securityContext:
@@ -135,8 +136,8 @@ spec:
       containers:
       - command:
           - python3
-          - /cleaner.py
-        image: {{ include "helm_lib_module_image" (list . "linstorServer") }}
+          - /opt/linstor-cleaner/cleaner.py
+        image: {{ include "agentek_sds_module_image" (list . "linstorServer") }}
         imagePullPolicy: IfNotPresent
         name: linstor-resources-cleaner
         securityContext:
@@ -156,6 +157,9 @@ spec:
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
         volumeMounts:
+          - mountPath: /opt/linstor-cleaner
+            name: linstor-cleaner-hotfix
+            readOnly: true
           - mountPath: /etc/linstor/client
             name: linstor-client
           - mountPath: /var/lib/linstor.d
@@ -177,7 +181,7 @@ spec:
             valueFrom:
               fieldRef:
                 fieldPath: status.hostIP
-        image: {{ include "helm_lib_module_image" (list . "linstorServer") }}
+        image: {{ include "agentek_sds_module_image" (list . "linstorServer") }}
         imagePullPolicy: IfNotPresent
         name: linstor-satellite
         ports:
@@ -294,7 +298,7 @@ spec:
         {{- include "helm_lib_module_container_security_context_pss_restricted_flexible" (dict "ro" true "seccompProfile" true) | nindent 8 }}
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
-      - image: {{ include "helm_lib_module_image" (list . "drbdReactorLegacy") }}
+      - image: {{ include "agentek_sds_module_image" (list . "drbdReactorLegacy") }}
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
@@ -339,6 +343,9 @@ spec:
       serviceAccountName: linstor-node
       terminationGracePeriodSeconds: 30
       volumes:
+        - name: linstor-cleaner-hotfix
+          configMap:
+            name: linstor-cleaner-hotfix
         - name: run-lvm
           emptyDir: {}
         - name: lvm-archive
@@ -395,8 +402,5 @@ spec:
             defaultMode: 420
             secretName: linstor-client-https-cert
   updateStrategy:
-    rollingUpdate:
-      maxSurge: 0
-      maxUnavailable: 100%
-    type: RollingUpdate
+    type: OnDelete
 {{- end }}

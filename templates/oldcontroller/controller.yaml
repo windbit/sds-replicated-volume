@@ -25,7 +25,9 @@
   "controllerMetricsPort" (int .Values.sdsReplicatedVolume.internal.oldControllerMetricsPort)
   "controllerMetricsProxyPort" (int .Values.sdsReplicatedVolume.internal.oldControllerMetricsProxyPort)
 }}
-{{ include "helm_lib_module_controller_manifests" (list . $config) }}
+{{- $controllerContext := dict "Values" (deepCopy .Values) "Chart" .Chart "Release" .Release "Capabilities" .Capabilities "Files" .Files "Template" .Template -}}
+{{- $_ := set $controllerContext.Values.sdsReplicatedVolume.registry "base" (include "agentek_sds_platform_module_registry" .) -}}
+{{ include "helm_lib_module_controller_manifests" (list $controllerContext $config) }}
 
 {{- /* Webhook Service, with the controller metrics port on it so the
        ServiceMonitor next to this file has something to select. */ -}}

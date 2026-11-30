@@ -36,7 +36,7 @@ spec:
           containers:
           - name: metadata-backup
             {{- include "helm_lib_module_container_security_context_pss_restricted_flexible" (dict "ro" true "seccompProfile" true) | nindent 12 }}
-            image: {{ include "helm_lib_module_image" (list . "metadataBackup") }}
+            image: {{ include "agentek_sds_module_image" (list . "metadataBackup") }}
             env:
               - name: BACKUP_TYPE
                 value: "daily-backup"

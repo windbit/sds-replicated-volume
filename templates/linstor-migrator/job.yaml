@@ -26,7 +26,7 @@ spec:
         - name: {{ .Chart.Name }}-module-registry
       initContainers:
       - name: create-migrator-directory
-        image: {{ include "helm_lib_module_image" (list . "linstorMigrator") }}
+        image: {{ include "agentek_sds_module_image" (list . "linstorMigrator") }}
         imagePullPolicy: IfNotPresent
         args:
           - --mode=create-directory-for-yourself
@@ -61,7 +61,7 @@ spec:
             {{- include "helm_lib_module_ephemeral_storage_only_logs" . | nindent 12 }}
       containers:
       - name: migrator
-        image: {{ include "helm_lib_module_image" (list . "linstorMigrator") }}
+        image: {{ include "agentek_sds_module_image" (list . "linstorMigrator") }}
         imagePullPolicy: IfNotPresent
         args:
           - --log-level
