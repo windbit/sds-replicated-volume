@@ -125,6 +125,10 @@ github.com/deckhouse/deckhouse/pkg/log v0.2.1 h1:7SSD+QJPnziAO3l8ycgRwN5wlQeC312
 github.com/deckhouse/deckhouse/pkg/log v0.2.1/go.mod h1:pbAxTSDcPmwyl3wwKDcEB3qdxHnRxqTV+J0K+sha8bw=
 github.com/deckhouse/deckhouse/pkg/metrics-storage v0.3.0 h1:xZvbKuexrSQGEw6CB4n3UC7XbOb9QNLbm8UhcGZ2R1I=
 github.com/deckhouse/deckhouse/pkg/metrics-storage v0.3.0/go.mod h1:Rz++SzCLkFW03WGgftnn91TimGU2shiKb5S/YuxcBuE=
+github.com/deckhouse/sds-common-lib v0.17.0 h1:KNWGAwNba9c/zFwIgb4Vs0cko0a6OLAwJlbxhmAqjx4=
+github.com/deckhouse/sds-common-lib v0.17.0/go.mod h1:CKUQzXEZ2bIXebpDiehH/aVdr34+caHXecA+Rvd79I0=
+github.com/deckhouse/sds-node-configurator/api v0.0.0-20261120121516-100b528b819d h1:2MRdLFf1Tu+IdV4/PhqUi9mxMtOR5nH3w5SItHvVLg0=
+github.com/deckhouse/sds-node-configurator/api v0.0.0-20261120121516-100b528b819d/go.mod h1:w7oNfPc37N0pOBs3w+VYe/IOaVS1rlGAuYZeUhK+Px8=
 github.com/denis-tingaikin/go-header v0.5.0 h1:SRdnP5ZKvcO9KKRP1KJrhFR3RrlGuD+42t4429eC9k8=
 github.com/denis-tingaikin/go-header v0.5.0/go.mod h1:mMenU5bWrok6Wl2UsZjy+1okegmwQ3UgWl4V1D8gjlY=
 github.com/dlclark/regexp2 v1.12.0 h1:0j4c5qQmnC6XOWNjP3PIXURXN2gWx76rd3KvgdPkCz8=
