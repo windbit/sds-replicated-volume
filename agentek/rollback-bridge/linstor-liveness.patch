@@ -1,8 +1,6 @@
-diff --git a/templates/linstor-controller/deployment.yaml b/templates/linstor-controller/deployment.yaml
-index 9133124..4acdf00 100644
 --- a/templates/linstor-controller/deployment.yaml
 +++ b/templates/linstor-controller/deployment.yaml
-@@ -63,6 +63,8 @@ spec:
+@@ -67,6 +67,8 @@
      metadata:
        name: linstor-controller
        namespace: d8-{{ .Chart.Name }}
@@ -11,7 +9,7 @@ index 9133124..4acdf00 100644
        labels:
          app: linstor-controller
          {{- if .Values.global.enabledModules | has "admission-policy-engine-crd" }}
-@@ -148,7 +150,8 @@ spec:
+@@ -152,7 +154,8 @@
          livenessProbe:
            exec:
              command:
@@ -21,7 +19,7 @@ index 9133124..4acdf00 100644
            failureThreshold: 3
            periodSeconds: 10
            successThreshold: 1
-@@ -181,6 +184,9 @@ spec:
+@@ -185,6 +188,9 @@
          terminationMessagePath: /dev/termination-log
          terminationMessagePolicy: File
          volumeMounts:
@@ -31,7 +29,7 @@ index 9133124..4acdf00 100644
            - mountPath: /etc/linstor
              name: linstor-conf
            - mountPath: /etc/linstor/https
-@@ -256,6 +262,9 @@ spec:
+@@ -260,6 +266,9 @@
        serviceAccountName: linstor-controller
        terminationGracePeriodSeconds: 30
        volumes:
