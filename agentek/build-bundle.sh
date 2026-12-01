@@ -16,6 +16,27 @@ if ! git merge-base --is-ancestor "$EXPECTED_BASE_REVISION" HEAD; then
   echo "The source revision is not based on the expected module release" >&2
   exit 1
 fi
+if [[ "$BUNDLE_VARIANT" == "hotfix" ]]; then
+  : "${CONTROLLER_IMAGE:?Set CONTROLLER_IMAGE to the built and published controller image}"
+  controller_ref="$(git show HEAD:files/agentek-oldcontroller-image.txt)"
+  if [[ ! "$controller_ref" =~ ^registry\.agentek\.dev/agentek-sds-oldcontroller@sha256:[0-9a-f]{64}$ ]]; then
+    echo "Invalid pinned controller image reference" >&2
+    exit 1
+  fi
+  expected_digest="${controller_ref##*@}"
+  image_references="$(docker image inspect "$CONTROLLER_IMAGE" --format '{{json .RepoDigests}}')"
+  if ! python3 -c 'import json,sys; sys.exit(0 if sys.argv[1] in json.load(sys.stdin) else 1)' "ghcr.io/windbit/agentek-sds-oldcontroller@$expected_digest" <<<"$image_references"; then
+    echo "Controller image does not match the published digest" >&2
+    exit 1
+  fi
+  controller_revision="$(docker image inspect "$CONTROLLER_IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+  for path in api images/oldcontroller agentek/Dockerfile.oldcontroller agentek/build-oldcontroller.sh; do
+    if [[ "$(git rev-parse "$controller_revision:$path")" != "$(git rev-parse "HEAD:$path")" ]]; then
+      echo "Controller image does not match the committed source" >&2
+      exit 1
+    fi
+  done
+fi
 base_id="$(docker image inspect "$BASE_MODULE_IMAGE" --format '{{.Id}}')"
 if [[ "$base_id" != "$EXPECTED_BASE_ID" ]]; then
   echo "Unexpected base module image: $base_id" >&2
@@ -36,6 +57,7 @@ trap 'rm -rf -- "${build_dir:?}"' EXIT
 git archive HEAD templates files agentek/Dockerfile.bundle agentek/Dockerfile.bundle.dockerignore agentek/rollback-bridge | tar -x -C "$build_dir"
 if [[ "$BUNDLE_VARIANT" == "rollback" ]]; then
   patch --batch --forward --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/daemonset.patch"
+  rm -f "$build_dir/files/agentek-oldcontroller-image.txt"
 fi
 docker build \
   --file "$build_dir/agentek/Dockerfile.bundle" \

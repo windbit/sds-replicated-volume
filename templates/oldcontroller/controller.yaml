@@ -22,6 +22,7 @@
   "podSecurityContext" "deckhouse"
   "additionalControllerEnvs" $linstorEnvs
   "controllerImageName" "oldcontroller"
+  "controllerImage" (.Files.Get "files/agentek-oldcontroller-image.txt" | trim)
   "controllerMetricsPort" (int .Values.sdsReplicatedVolume.internal.oldControllerMetricsPort)
   "controllerMetricsProxyPort" (int .Values.sdsReplicatedVolume.internal.oldControllerMetricsProxyPort)
 }}
