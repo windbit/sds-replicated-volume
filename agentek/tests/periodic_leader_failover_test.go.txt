@@ -1,0 +1,132 @@
+/*
+Copyright 2025 Flant JSC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+package controller
+
+import (
+	"context"
+	"os"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+)
+
+func TestPeriodicLeaderRunnableFailover(t *testing.T) {
+	if os.Getenv("SDS_RUN_ENVTEST") != "1" {
+		t.Skip("set SDS_RUN_ENVTEST=1 and KUBEBUILDER_ASSETS to run this integration test")
+	}
+	env := &envtest.Environment{}
+	config, err := env.Start()
+	if err != nil {
+		t.Fatalf("start test API server: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Stop(); err != nil {
+			t.Errorf("stop test API server: %v", err)
+		}
+	})
+	const replicas = 3
+	var calls [replicas]atomic.Int64
+	var cancels [replicas]context.CancelFunc
+	var done [replicas]chan error
+	t.Cleanup(func() {
+		for _, cancel := range cancels {
+			if cancel != nil {
+				cancel()
+			}
+		}
+		for i := range replicas {
+			if done[i] == nil {
+				continue
+			}
+			select {
+			case <-done[i]:
+			case <-time.After(10 * time.Second):
+				t.Errorf("manager %d did not stop", i)
+			}
+		}
+	})
+	lease, renew, retry := 3*time.Second, 2*time.Second, 500*time.Millisecond
+	for i := range replicas {
+		mgr, err := ctrl.NewManager(config, ctrl.Options{
+			LeaderElection:          true,
+			LeaderElectionID:        "sds-watcher-test",
+			LeaderElectionNamespace: "default",
+			LeaseDuration:           &lease,
+			RenewDeadline:           &renew,
+			RetryPeriod:             &retry,
+			Metrics:                 metricsserver.Options{BindAddress: "0"},
+			HealthProbeBindAddress:  "0",
+		})
+		if err != nil {
+			t.Fatalf("create manager %d: %v", i, err)
+		}
+		if err := mgr.Add(&periodicLeaderRunnable{interval: 100 * time.Millisecond, reconcile: func(context.Context) { calls[i].Add(1) }}); err != nil {
+			t.Fatalf("add watcher %d: %v", i, err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancels[i] = cancel
+		done[i] = make(chan error, 1)
+		go func() { done[i] <- mgr.Start(ctx) }()
+	}
+
+	waitForCaller := func(exclude int) int {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			for i := range replicas {
+				if i != exclude && calls[i].Load() > 0 {
+					return i
+				}
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatal("no elected watcher ran")
+		return -1
+	}
+	first := waitForCaller(-1)
+	time.Sleep(time.Second)
+	for i := range replicas {
+		if i != first && calls[i].Load() != 0 {
+			t.Fatalf("non-leader %d ran while %d held leadership", i, first)
+		}
+	}
+	cancels[first]()
+	select {
+	case err := <-done[first]:
+		if err != nil {
+			t.Fatalf("stop first leader: %v", err)
+		}
+		done[first] <- nil
+	case <-time.After(10 * time.Second):
+		t.Fatal("first leader did not stop")
+	}
+	firstCount := calls[first].Load()
+	second := waitForCaller(first)
+	time.Sleep(time.Second)
+	if calls[first].Load() != firstCount {
+		t.Fatal("first leader kept running after cancellation")
+	}
+	for i := range replicas {
+		if i != first && i != second && calls[i].Load() != 0 {
+			t.Fatalf("non-leader %d ran after failover", i)
+		}
+	}
+	t.Logf("watcher leadership moved from manager %d to %d", first, second)
+}
