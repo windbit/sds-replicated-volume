@@ -1,0 +1,130 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"k8s.io/client-go/tools/clientcmd"
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
+)
+
+func TestPublishedBinaryWithIsolatedLinstor(t *testing.T) {
+	env := &envtest.Environment{CRDDirectoryPaths: []string{os.Getenv("SDS_TEST_CRDS")}, ErrorIfCRDPathMissing: true}
+	cfg, err := env.Start()
+	if err != nil {
+		t.Fatalf("start isolated API server: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Stop(); err != nil {
+			t.Errorf("stop isolated API server: %v", err)
+		}
+	})
+	kubeconfig := filepath.Join(t.TempDir(), "config")
+	conf := clientcmdapi.Config{Clusters: map[string]*clientcmdapi.Cluster{"test": {Server: cfg.Host, CertificateAuthorityData: cfg.TLSClientConfig.CAData}}, AuthInfos: map[string]*clientcmdapi.AuthInfo{"test": {ClientCertificateData: cfg.TLSClientConfig.CertData, ClientKeyData: cfg.TLSClientConfig.KeyData, Token: cfg.BearerToken, Username: cfg.Username, Password: cfg.Password}}, Contexts: map[string]*clientcmdapi.Context{"test": {Cluster: "test", AuthInfo: "test", Namespace: "default"}}, CurrentContext: "test"}
+	if err := clientcmd.WriteToFile(conf, kubeconfig); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(kubeconfig, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const replicas = 3
+	var calls [replicas]atomic.Int64
+	var procs [replicas]*exec.Cmd
+	var logs [replicas]*os.File
+	for i := range replicas {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				http.Error(w, "read-only test server", http.StatusMethodNotAllowed)
+				return
+			}
+			if strings.Contains(r.URL.Path, "resource-definitions") {
+				calls[i].Add(1)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte("[]"))
+		}))
+		t.Cleanup(server.Close)
+		logs[i], err = os.Create(filepath.Join(t.TempDir(), fmt.Sprintf("binary-%d.log", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("instance %d log: %s", i, logs[i].Name())
+		cmd := exec.Command(os.Getenv("SDS_TEST_BINARY"))
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "KUBECONFIG=" + kubeconfig, "CONTROLLER_NAMESPACE=default", "LS_CONTROLLERS=" + server.URL, "METRICS_BIND_ADDRESS=0", "HEALTH_PROBE_BIND_ADDRESS=0", "NO_PROXY=127.0.0.1,localhost"}
+		cmd.Stdout = logs[i]
+		cmd.Stderr = logs[i]
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("start binary %d: %v", i, err)
+		}
+		procs[i] = cmd
+	}
+	t.Cleanup(func() {
+		for i, cmd := range procs {
+			if cmd != nil && cmd.ProcessState == nil {
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+			}
+			if logs[i] != nil {
+				_ = logs[i].Close()
+			}
+		}
+	})
+	waitForRequest := func(exclude int, max time.Duration) int {
+		t.Helper()
+		deadline := time.Now().Add(max)
+		nextLog := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			for i := range replicas {
+				if i != exclude && calls[i].Load() > 0 {
+					return i
+				}
+			}
+			if time.Now().After(nextLog) {
+				t.Logf("waiting for scheduled watcher; counts=%d,%d,%d", calls[0].Load(), calls[1].Load(), calls[2].Load())
+				nextLog = time.Now().Add(30 * time.Second)
+			}
+			time.Sleep(time.Second)
+		}
+		for i := range replicas {
+			data, _ := os.ReadFile(logs[i].Name())
+			t.Logf("instance %d log tail: %s", i, tail(string(data), 3000))
+		}
+		t.Fatal("timed out waiting for resource-definitions request")
+		return -1
+	}
+	first := waitForRequest(-1, 150*time.Second)
+	time.Sleep(5 * time.Second)
+	for i := range replicas {
+		if i != first && calls[i].Load() > 0 {
+			t.Fatalf("non-leader instance %d sent watcher requests", i)
+		}
+	}
+	t.Logf("PASS: only binary %d called LINSTOR; killing leader", first)
+	if err := procs[first].Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = procs[first].Wait()
+	second := waitForRequest(first, 160*time.Second)
+	time.Sleep(5 * time.Second)
+	for i := range replicas {
+		if i != first && i != second && calls[i].Load() > 0 {
+			t.Fatalf("other instance %d sent watcher requests after failover", i)
+		}
+	}
+	t.Logf("PASS: watcher requests transferred to binary %d", second)
+}
+func tail(s string, n int) string {
+	if len(s) > n {
+		return s[len(s)-n:]
+	}
+	return s
+}
