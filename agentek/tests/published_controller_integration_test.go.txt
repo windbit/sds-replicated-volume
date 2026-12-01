@@ -37,6 +37,7 @@ func TestPublishedBinaryWithIsolatedLinstor(t *testing.T) {
 		t.Fatal(err)
 	}
 	const replicas = 3
+	const resources = 3
 	var calls [replicas]atomic.Int64
 	var procs [replicas]*exec.Cmd
 	var logs [replicas]*os.File
@@ -46,10 +47,14 @@ func TestPublishedBinaryWithIsolatedLinstor(t *testing.T) {
 				http.Error(w, "read-only test server", http.StatusMethodNotAllowed)
 				return
 			}
-			if strings.Contains(r.URL.Path, "resource-definitions") {
+			w.Header().Set("Content-Type", "application/json")
+			if r.URL.Path == "/v1/resource-definitions" {
+				_, _ = w.Write([]byte(`[{"name":"test-resource-1"},{"name":"test-resource-2"},{"name":"test-resource-3"}]`))
+				return
+			}
+			if strings.HasPrefix(r.URL.Path, "/v1/resource-definitions/test-resource-") && strings.HasSuffix(r.URL.Path, "/resources") {
 				calls[i].Add(1)
 			}
-			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte("[]"))
 		}))
 		t.Cleanup(server.Close)
@@ -84,7 +89,7 @@ func TestPublishedBinaryWithIsolatedLinstor(t *testing.T) {
 		nextLog := time.Now().Add(30 * time.Second)
 		for time.Now().Before(deadline) {
 			for i := range replicas {
-				if i != exclude && calls[i].Load() > 0 {
+				if i != exclude && calls[i].Load() >= resources {
 					return i
 				}
 			}
@@ -98,7 +103,7 @@ func TestPublishedBinaryWithIsolatedLinstor(t *testing.T) {
 			data, _ := os.ReadFile(logs[i].Name())
 			t.Logf("instance %d log tail: %s", i, tail(string(data), 3000))
 		}
-		t.Fatal("timed out waiting for resource-definitions request")
+		t.Fatal("timed out waiting for per-resource requests")
 		return -1
 	}
 	first := waitForRequest(-1, 150*time.Second)
@@ -108,7 +113,7 @@ func TestPublishedBinaryWithIsolatedLinstor(t *testing.T) {
 			t.Fatalf("non-leader instance %d sent watcher requests", i)
 		}
 	}
-	t.Logf("PASS: only binary %d called LINSTOR; killing leader", first)
+	t.Logf("PASS: only binary %d queried all three resources; killing leader", first)
 	if err := procs[first].Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +125,7 @@ func TestPublishedBinaryWithIsolatedLinstor(t *testing.T) {
 			t.Fatalf("other instance %d sent watcher requests after failover", i)
 		}
 	}
-	t.Logf("PASS: watcher requests transferred to binary %d", second)
+	t.Logf("PASS: per-resource requests transferred to binary %d", second)
 }
 func tail(s string, n int) string {
 	if len(s) > n {
