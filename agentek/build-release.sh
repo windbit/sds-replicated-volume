@@ -29,6 +29,10 @@ if ! git merge-base --is-ancestor "$EXPECTED_BUNDLE_REVISION" HEAD; then
   echo "The source revision does not include the tested module bundle" >&2
   exit 1
 fi
+if ! git diff --quiet "$EXPECTED_BUNDLE_REVISION" HEAD -- templates files agentek/rollback-bridge agentek/Dockerfile.bundle agentek/Dockerfile.bundle.dockerignore; then
+  echo "The tested module bundle is stale for the current source" >&2
+  exit 1
+fi
 base_id="$(docker image inspect "$BASE_RELEASE_IMAGE" --format '{{.Id}}')"
 if [[ "$base_id" != "$EXPECTED_BASE_ID" ]]; then
   echo "Unexpected base release image: $base_id" >&2
