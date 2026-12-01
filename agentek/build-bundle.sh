@@ -57,7 +57,8 @@ trap 'rm -rf -- "${build_dir:?}"' EXIT
 git archive HEAD templates files agentek/Dockerfile.bundle agentek/Dockerfile.bundle.dockerignore agentek/rollback-bridge | tar -x -C "$build_dir"
 if [[ "$BUNDLE_VARIANT" == "rollback" ]]; then
   patch --batch --forward --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/daemonset.patch"
-  rm -f "$build_dir/files/agentek-oldcontroller-image.txt"
+  patch --batch --reverse --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/linstor-liveness.patch"
+  rm -f "$build_dir/files/agentek-oldcontroller-image.txt" "$build_dir/files/linstor-leader-liveness.sh" "$build_dir/templates/linstor-controller/configmap-agentek-liveness.yaml"
 fi
 docker build \
   --file "$build_dir/agentek/Dockerfile.bundle" \
