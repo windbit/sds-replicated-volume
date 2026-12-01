@@ -1,0 +1,41 @@
+--- a/templates/linstor-controller/deployment.yaml
++++ b/templates/linstor-controller/deployment.yaml
+@@ -67,6 +67,8 @@
+     metadata:
+       name: linstor-controller
+       namespace: d8-{{ .Chart.Name }}
++      annotations:
++        checksum/linstor-controller-liveness: {{ .Files.Get "files/linstor-leader-liveness.sh" | required "files/linstor-leader-liveness.sh is required" | sha256sum }}
+       labels:
+         app: linstor-controller
+         {{- if .Values.global.enabledModules | has "admission-policy-engine-crd" }}
+@@ -152,7 +154,8 @@
+         livenessProbe:
+           exec:
+             command:
+-            - ./liveness.sh
++            - /bin/sh
++            - /etc/agentek-liveness/liveness.sh
+           failureThreshold: 3
+           periodSeconds: 10
+           successThreshold: 1
+@@ -185,6 +188,9 @@
+         terminationMessagePath: /dev/termination-log
+         terminationMessagePolicy: File
+         volumeMounts:
++          - mountPath: /etc/agentek-liveness
++            name: linstor-controller-liveness
++            readOnly: true
+           - mountPath: /etc/linstor
+             name: linstor-conf
+           - mountPath: /etc/linstor/https
+@@ -260,6 +266,9 @@
+       serviceAccountName: linstor-controller
+       terminationGracePeriodSeconds: 30
+       volumes:
++        - name: linstor-controller-liveness
++          configMap:
++            name: linstor-controller-liveness
+         - name: log-dir
+           emptyDir: {}
+         - name: tmp-dir

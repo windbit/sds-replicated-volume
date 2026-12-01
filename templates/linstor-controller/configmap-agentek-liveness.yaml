@@ -1,0 +1,12 @@
+{{- if not .Values.sdsReplicatedVolume.internal.newControlPlane }}
+{{- $probe := .Files.Get "files/linstor-leader-liveness.sh" | required "files/linstor-leader-liveness.sh is required" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: linstor-controller-liveness
+  namespace: d8-{{ .Chart.Name }}
+  {{- include "helm_lib_module_labels" (list . (dict "app" "linstor-controller")) | nindent 2 }}
+data:
+  liveness.sh: |
+    {{- $probe | nindent 4 }}
+{{- end }}
