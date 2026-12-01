@@ -25,7 +25,7 @@ local_ref="ghcr.io/windbit/${image_ref#registry.agentek.dev/}"
 docker image inspect "$local_ref" >/dev/null
 container_id="$(docker create --network=none "$local_ref" /no-run)"
 docker cp "$container_id:/oldcontroller" "$test_dir/oldcontroller"
-expected_binary_sha="881949ab5cc12cdaf2739107d9d09785f1f93a5f996d569086e731560c0ba647"
+expected_binary_sha="1a6b597dc84c49cd831980b900152076d33c4e46c156e68488c77178c6dca274"
 actual_binary_sha="$(sha256sum "$test_dir/oldcontroller" | cut -d ' ' -f1)"
 if [[ "$actual_binary_sha" != "$expected_binary_sha" ]]; then
   echo "Controller binary does not match the tested digest" >&2
