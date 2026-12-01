@@ -1,6 +1,6 @@
-version: 0.9.916
+version: 0.9.918
 module: sds-replicated-volume
 en:
-  summary: "Preserve DRBD configuration when LINSTOR does not return a valid resource list."
+  summary: "Run LINSTOR watchers only on the leader and preserve configuration on cleaner errors."
 ru:
-  summary: "Сохраняет конфигурацию DRBD, если LINSTOR не вернул корректный список ресурсов."
+  summary: "Запускает обходы LINSTOR только на лидере и сохраняет конфигурацию при ошибках cleaner."
