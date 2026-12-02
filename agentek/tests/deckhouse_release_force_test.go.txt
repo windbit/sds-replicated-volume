@@ -1,0 +1,46 @@
+package releaseupdater
+
+import (
+	"context"
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	v1 "github.com/deckhouse/deckhouse/deckhouse-controller/pkg/apis/deckhouse.io/v1alpha1"
+	"github.com/deckhouse/deckhouse/pkg/log"
+)
+
+func TestForcedDowngradeControllerTransition(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := v1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	old := &v1.ModuleRelease{ObjectMeta: metav1.ObjectMeta{Name: "sds-v0.9.15", Labels: map[string]string{"source": "deckhouse", "module": "sds"}, Annotations: map[string]string{v1.ModuleReleaseAnnotationForce: "true"}}, Spec: v1.ModuleReleaseSpec{ModuleName: "sds", Version: "0.9.15"}, Status: v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhasePending}}
+	current := &v1.ModuleRelease{ObjectMeta: metav1.ObjectMeta{Name: "sds-v0.9.17", Labels: map[string]string{"source": "sds-fork", "module": "sds", "status": "deployed"}}, Spec: v1.ModuleReleaseSpec{ModuleName: "sds", Version: "0.9.17"}, Status: v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhaseDeployed}}
+	client := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(old, current).WithObjects(old, current).Build()
+	calculator := NewModuleReleaseTaskCalculator(client, "Stable", log.NewNop())
+	task, err := calculator.CalculatePendingReleaseTask(context.Background(), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.TaskType != Skip || task.DeployedReleaseInfo != nil || !old.GetForce() {
+		t.Fatalf("unexpected downgrade task: %+v", task)
+	}
+	r := &reconciler{client: client, log: log.NewNop()}
+	if err := r.applyRelease(context.Background(), old, task); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{old.Name, current.Name} {
+		got := &v1.ModuleRelease{}
+		if err := client.Get(context.Background(), types.NamespacedName{Name: name}, got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Status.Phase != v1.ModuleReleasePhaseDeployed {
+			t.Fatalf("%s: unexpected phase %s", name, got.Status.Phase)
+		}
+		t.Logf("%s is %s after forced downgrade", name, got.Status.Phase)
+	}
+}

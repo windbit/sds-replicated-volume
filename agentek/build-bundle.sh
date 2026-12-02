@@ -29,6 +29,25 @@ if [[ "$BUNDLE_VARIANT" == "hotfix" ]]; then
     echo "Controller image does not match the published digest" >&2
     exit 1
   fi
+  : "${LINSTOR_IMAGE:?Set LINSTOR_IMAGE to the built and published LINSTOR image}"
+  linstor_ref="$(git show HEAD:files/agentek-linstor-server-image.txt)"
+  if [[ ! "$linstor_ref" =~ ^registry\.agentek\.dev/agentek-sds-linstor-server@sha256:[0-9a-f]{64}$ ]]; then
+    echo "Invalid pinned LINSTOR image reference" >&2
+    exit 1
+  fi
+  linstor_digest="${linstor_ref##*@}"
+  linstor_references="$(docker image inspect "$LINSTOR_IMAGE" --format '{{json .RepoDigests}}')"
+  if ! python3 -c 'import json,sys; sys.exit(0 if sys.argv[1] in json.load(sys.stdin) else 1)' "ghcr.io/windbit/agentek-sds-linstor-server@$linstor_digest" <<<"$linstor_references"; then
+    echo "LINSTOR image does not match the published digest" >&2
+    exit 1
+  fi
+  linstor_revision="$(docker image inspect "$LINSTOR_IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+  for path in images/linstor-server/patches/006-fix-k8s-props-persistence.patch agentek/Dockerfile.linstor-server agentek/build-linstor-server.sh; do
+    if [[ "$(git rev-parse "$linstor_revision:$path")" != "$(git rev-parse "HEAD:$path")" ]]; then
+      echo "LINSTOR image does not match the committed source" >&2
+      exit 1
+    fi
+  done
   controller_revision="$(docker image inspect "$CONTROLLER_IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
   for path in api images/oldcontroller agentek/Dockerfile.oldcontroller agentek/build-oldcontroller.sh; do
     if [[ "$(git rev-parse "$controller_revision:$path")" != "$(git rev-parse "HEAD:$path")" ]]; then
@@ -58,7 +77,8 @@ git archive HEAD templates files agentek/Dockerfile.bundle agentek/Dockerfile.bu
 if [[ "$BUNDLE_VARIANT" == "rollback" ]]; then
   patch --batch --forward --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/daemonset.patch"
   patch --batch --reverse --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/linstor-liveness.patch"
-  rm -f "$build_dir/files/agentek-oldcontroller-image.txt" "$build_dir/files/linstor-leader-liveness.sh" "$build_dir/templates/linstor-controller/configmap-agentek-liveness.yaml"
+  patch --batch --reverse --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/linstor-metrics.patch"
+  rm -f "$build_dir/files/agentek-linstor-server-image.txt" "$build_dir/files/agentek-oldcontroller-image.txt" "$build_dir/files/linstor-leader-liveness.sh" "$build_dir/templates/linstor-controller/configmap-agentek-liveness.yaml"
 fi
 docker build \
   --file "$build_dir/agentek/Dockerfile.bundle" \

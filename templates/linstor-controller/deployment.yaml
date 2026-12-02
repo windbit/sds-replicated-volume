@@ -149,7 +149,7 @@ spec:
                 key: MASTER_PASSPHRASE
                 name: linstor-passphrase
           {{- end }}
-        image: {{ include "agentek_sds_module_image" (list . "linstorServer") }}
+        image: {{ default (include "agentek_sds_module_image" (list . "linstorServer")) (.Files.Get "files/agentek-linstor-server-image.txt" | trim) }}
         imagePullPolicy: IfNotPresent
         livenessProbe:
           exec:

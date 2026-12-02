@@ -1,0 +1,37 @@
+package releaseupdater
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sync/atomic"
+	"time"
+
+	v1alpha1 "github.com/deckhouse/deckhouse/deckhouse-controller/pkg/apis/deckhouse.io/v1alpha1"
+	"github.com/deckhouse/deckhouse/deckhouse-controller/pkg/controller/ctrlutils"
+	"github.com/deckhouse/deckhouse/pkg/log"
+	"go.opentelemetry.io/otel"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/wait"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+)
+
+const controllerName = "sds-release-audit"
+
+type reconciler struct {
+	activeApplyCount atomic.Int64
+	client           client.Client
+	log              *log.Logger
+}
+
+func (r *reconciler) deployModule(_ context.Context, _ *v1alpha1.ModuleRelease) error { return nil }
+func (r *reconciler) updateReleaseStatus(ctx context.Context, desired *v1alpha1.ModuleRelease, status *v1alpha1.ModuleReleaseStatus) error {
+	item := &v1alpha1.ModuleRelease{}
+	if err := r.client.Get(ctx, types.NamespacedName{Name: desired.Name}, item); err != nil {
+		return err
+	}
+	item.Status = *status
+	return r.client.Status().Update(ctx, item)
+}

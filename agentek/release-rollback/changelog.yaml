@@ -1,6 +1,6 @@
-version: 0.9.917
+version: 0.9.18
 module: sds-replicated-volume
 en:
-  summary: "Restore the original cleaner with manual satellite rollout."
+  summary: "Restore original controller and probes with staged rolling rollback."
 ru:
-  summary: "Возвращает исходный cleaner и сохраняет ручное обновление satellite."
+  summary: "Возвращает исходный controller и пробы с поэтапным откатом."
