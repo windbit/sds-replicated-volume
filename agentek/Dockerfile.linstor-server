@@ -1,0 +1,3 @@
+ARG BASE_LINSTOR_IMAGE
+FROM ${BASE_LINSTOR_IMAGE}
+COPY --chmod=0644 controller-1.24.2.jar /usr/share/linstor-server/lib/controller-1.24.2.jar
