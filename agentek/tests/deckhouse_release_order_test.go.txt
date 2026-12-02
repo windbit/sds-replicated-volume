@@ -1,0 +1,58 @@
+package releaseupdater
+
+import (
+	"context"
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	v1 "github.com/deckhouse/deckhouse/deckhouse-controller/pkg/apis/deckhouse.io/v1alpha1"
+	"github.com/deckhouse/deckhouse/pkg/log"
+)
+
+func TestSDSSourceSwitchAndForcedDowngrade(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := v1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	original := &v1.ModuleRelease{
+		ObjectMeta: metav1.ObjectMeta{Name: "sds-replicated-volume-v0.9.15", Labels: map[string]string{"source": "deckhouse", "module": "sds-replicated-volume"}},
+		Spec:       v1.ModuleReleaseSpec{ModuleName: "sds-replicated-volume", Version: "0.9.15"},
+		Status:     v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhasePending},
+	}
+	fork := &v1.ModuleRelease{
+		ObjectMeta: metav1.ObjectMeta{Name: "sds-replicated-volume-v0.9.918", Labels: map[string]string{"source": "sds-fork", "module": "sds-replicated-volume"}},
+		Spec:       v1.ModuleReleaseSpec{ModuleName: "sds-replicated-volume", Version: "0.9.918"},
+		Status:     v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhaseDeployed},
+	}
+	bridge := &v1.ModuleRelease{
+		ObjectMeta: metav1.ObjectMeta{Name: "sds-replicated-volume-v0.9.919", Labels: map[string]string{"source": "sds-fork", "module": "sds-replicated-volume"}},
+		Spec:       v1.ModuleReleaseSpec{ModuleName: "sds-replicated-volume", Version: "0.9.919"},
+		Status:     v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhasePending},
+	}
+	client := fake.NewClientBuilder().WithScheme(scheme).WithObjects(original, fork, bridge).Build()
+	calculator := NewModuleReleaseTaskCalculator(client, "Stable", log.NewNop())
+	for _, forced := range []bool{false, true} {
+		if forced {
+			original.Annotations = map[string]string{v1.ModuleReleaseAnnotationForce: "true"}
+		}
+		task, err := calculator.CalculatePendingReleaseTask(context.Background(), original)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task.TaskType != Skip || task.DeployedReleaseInfo != nil {
+			t.Fatalf("forced=%v: expected Skip with no prior release, got %+v", forced, task)
+		}
+		t.Logf("forced=%v: old release in other source returns %s with no deployed-release reference", forced, task.TaskType)
+	}
+	task, err := calculator.CalculatePendingReleaseTask(context.Background(), bridge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.TaskType != Process || task.DeployedReleaseInfo == nil || task.DeployedReleaseInfo.Name != fork.Name {
+		t.Fatalf("expected forward bridge to supersede hotfix, got %+v", task)
+	}
+	t.Logf("forward bridge returns %s and identifies deployed release %s", task.TaskType, task.DeployedReleaseInfo.Name)
+}
