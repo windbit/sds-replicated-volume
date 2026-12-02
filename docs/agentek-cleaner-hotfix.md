@@ -32,14 +32,14 @@ bash agentek/build-bundle.sh
 
 ## Сборка тестового release
 
-**Тестовые версии `v0.9.918` и `v0.9.919` используют формат, который принимает Deckhouse `v1.77.8`.** Перед публикацией в рабочий канал проверь конфликт версий с upstream и процедуру возврата на официальный source: версия форка выше установленной официальной. Сборщик проверяет базовый release и соответствующий bundle.
+**Релизы `v0.9.17` и `v0.9.18` предназначены для исправления и возврата исходных образов.** Перед публикацией проверь версии upstream: релиз возврата сохраняет источник форка, а штатный переход на официальный источник требует официального релиза выше `v0.9.18`. Сборщик проверяет базовый release и соответствующий bundle.
 
 ```bash
 docker tag sha256:d7d3e4727897b1bd99edc7638808671cf5231929d4993bf986f5600b5b3e7278 agentek-sds-release-base:v0915
 BASE_RELEASE_IMAGE=agentek-sds-release-base:v0915 \
 BUNDLE_MODULE_IMAGE=agentek-sds-bundle:props-ecb75ee \
-OUTPUT_RELEASE_IMAGE=agentek-sds-release:v0.9.918 \
+OUTPUT_RELEASE_IMAGE=agentek-sds-release:v0.9.17 \
 bash agentek/build-release.sh
 ```
 
-Промежуточный release собирай с `RELEASE_VARIANT=rollback`, bundle `agentek-sds-bundle:props-rollback-ecb75ee` и версией `v0.9.919`. Подготовленный bundle и формат версии не подтверждают механизм отката в Deckhouse.
+Релиз возврата собирай с `RELEASE_VARIANT=rollback`, bundle `agentek-sds-bundle:props-rollback-ecb75ee` и версией `v0.9.18`. Перед применением проверь переключение и возврат на отдельном кластере и сравни отрендеренные образы с установленными.

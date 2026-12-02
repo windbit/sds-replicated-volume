@@ -43,5 +43,5 @@ PYTHON
 cd "$test_dir"
 GOWORK=off GOTOOLCHAIN=local GOMAXPROCS=1 GOGC=30 GOFLAGS='-p=1' "$GO_BIN" test \
     ./deckhouse-controller/pkg/sds-release-audit \
-    -run 'TestForcedDowngradeControllerTransition|TestSDSSourceSwitchAndForcedDowngrade|TestTaskCalculator_CalculatePendingReleaseTask/deployed_release_greater_than_pending' \
+    -run 'TestForcedDowngradeControllerTransition|TestSDSSourceSwitchAndForcedDowngrade|TestSDSForkAndOfficialPatchReleaseOrder|TestTaskCalculator_CalculatePendingReleaseTask/deployed_release_greater_than_pending' \
     -count=1 -v -timeout=5m

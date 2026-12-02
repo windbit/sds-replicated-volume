@@ -1,4 +1,4 @@
-version: 0.9.919
+version: 0.9.18
 module: sds-replicated-volume
 en:
   summary: "Restore original controller and probes with staged rolling rollback."

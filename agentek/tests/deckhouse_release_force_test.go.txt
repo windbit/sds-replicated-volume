@@ -19,7 +19,7 @@ func TestForcedDowngradeControllerTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := &v1.ModuleRelease{ObjectMeta: metav1.ObjectMeta{Name: "sds-v0.9.15", Labels: map[string]string{"source": "deckhouse", "module": "sds"}, Annotations: map[string]string{v1.ModuleReleaseAnnotationForce: "true"}}, Spec: v1.ModuleReleaseSpec{ModuleName: "sds", Version: "0.9.15"}, Status: v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhasePending}}
-	current := &v1.ModuleRelease{ObjectMeta: metav1.ObjectMeta{Name: "sds-v0.9.918", Labels: map[string]string{"source": "sds-fork", "module": "sds", "status": "deployed"}}, Spec: v1.ModuleReleaseSpec{ModuleName: "sds", Version: "0.9.918"}, Status: v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhaseDeployed}}
+	current := &v1.ModuleRelease{ObjectMeta: metav1.ObjectMeta{Name: "sds-v0.9.17", Labels: map[string]string{"source": "sds-fork", "module": "sds", "status": "deployed"}}, Spec: v1.ModuleReleaseSpec{ModuleName: "sds", Version: "0.9.17"}, Status: v1.ModuleReleaseStatus{Phase: v1.ModuleReleasePhaseDeployed}}
 	client := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(old, current).WithObjects(old, current).Build()
 	calculator := NewModuleReleaseTaskCalculator(client, "Stable", log.NewNop())
 	task, err := calculator.CalculatePendingReleaseTask(context.Background(), old)

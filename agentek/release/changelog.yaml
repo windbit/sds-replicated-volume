@@ -1,4 +1,4 @@
-version: 0.9.918
+version: 0.9.17
 module: sds-replicated-volume
 en:
   summary: "Run LINSTOR watchers and API liveness checks on the leader and preserve configuration on cleaner errors."
