@@ -58,6 +58,7 @@ git archive HEAD templates files agentek/Dockerfile.bundle agentek/Dockerfile.bu
 if [[ "$BUNDLE_VARIANT" == "rollback" ]]; then
   patch --batch --forward --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/daemonset.patch"
   patch --batch --reverse --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/linstor-liveness.patch"
+  patch --batch --reverse --directory "$build_dir" -p1 < "$build_dir/agentek/rollback-bridge/linstor-metrics.patch"
   rm -f "$build_dir/files/agentek-oldcontroller-image.txt" "$build_dir/files/linstor-leader-liveness.sh" "$build_dir/templates/linstor-controller/configmap-agentek-liveness.yaml"
 fi
 docker build \
