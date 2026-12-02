@@ -1,0 +1,46 @@
+package main
+
+import (
+    "crypto/ecdsa"
+    "crypto/x509"
+    "encoding/pem"
+    "fmt"
+    "os"
+    "os/signal"
+    "path/filepath"
+    "syscall"
+
+    "k8s.io/client-go/tools/clientcmd"
+    clientapi "k8s.io/client-go/tools/clientcmd/api"
+    "sigs.k8s.io/controller-runtime/pkg/envtest"
+)
+
+func main() {
+    root := os.Getenv("SDS_PROPS_TEST_DIR")
+    if root == "" { panic("SDS_PROPS_TEST_DIR is required") }
+    env := &envtest.Environment{CRDDirectoryPaths: []string{filepath.Join(root, "crds")}, ErrorIfCRDPathMissing: true}
+    cfg, err := env.Start()
+    if err != nil { panic(err) }
+    defer env.Stop()
+    block, _ := pem.Decode(cfg.KeyData)
+    if block == nil { panic("Missing client key") }
+    privateKey, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+    if err != nil { panic(err) }
+    ecKey, ok := privateKey.(*ecdsa.PrivateKey)
+    if !ok { panic("Expected EC client key") }
+    keyBytes, err := x509.MarshalECPrivateKey(ecKey)
+    if err != nil { panic(err) }
+    key := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyBytes})
+    conf := clientapi.Config{
+        Clusters: map[string]*clientapi.Cluster{"test": {Server: cfg.Host, CertificateAuthorityData: cfg.CAData}},
+        AuthInfos: map[string]*clientapi.AuthInfo{"test": {ClientCertificateData: cfg.CertData, ClientKeyData: key}},
+        Contexts: map[string]*clientapi.Context{"test": {Cluster: "test", AuthInfo: "test"}},
+        CurrentContext: "test",
+    }
+    if err := clientcmd.WriteToFile(conf, filepath.Join(root, "kubeconfig")); err != nil { panic(err) }
+    if err := os.WriteFile(filepath.Join(root, "ready"), []byte("ready\n"), 0600); err != nil { panic(err) }
+    fmt.Println("Isolated Kubernetes API ready")
+    ch := make(chan os.Signal, 1)
+    signal.Notify(ch, syscall.SIGTERM, syscall.SIGINT)
+    <-ch
+}
