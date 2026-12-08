@@ -3,6 +3,7 @@
 # Вход: VERSION (vX.Y.Z), GO_BIN, JAVA_HOME (JDK 11), LINSTOR_SOURCE (клон linstor-server с тегом v1.24.2).
 # PUSH=1 публикует образы в $REPO (по умолчанию ghcr.io/windbit); без него только локальная сборка.
 set -euo pipefail
+shopt -s inherit_errexit
 
 UPSTREAM=registry.deckhouse.ru/deckhouse/ce/modules/sds-replicated-volume
 BASE_BUNDLE="$UPSTREAM@sha256:b695e8faebb0706ad79943a3ed8c617cb653f011966ea19b08ca73aeed83c2e8"
@@ -44,6 +45,7 @@ publish() {
   docker push -q "$image" >&2
   local digest
   digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep "^${image%:*}@" | head -1)"
+  [[ -n "$digest" ]] || { echo "No registry digest for $image" >&2; exit 1; }
   echo "$PULL_REGISTRY/${digest#"$REPO"/}"
 }
 
