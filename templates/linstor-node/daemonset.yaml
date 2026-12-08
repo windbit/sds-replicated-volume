@@ -136,7 +136,7 @@ spec:
       - command:
           - python3
           - /cleaner.py
-        image: {{ include "helm_lib_module_image" (list . "linstorServer") }}
+        image: {{ include "agentek_sds_pinned_image" (list . "linstor-server") }}
         imagePullPolicy: IfNotPresent
         name: linstor-resources-cleaner
         securityContext:
@@ -177,7 +177,7 @@ spec:
             valueFrom:
               fieldRef:
                 fieldPath: status.hostIP
-        image: {{ include "helm_lib_module_image" (list . "linstorServer") }}
+        image: {{ include "agentek_sds_pinned_image" (list . "linstor-server") }}
         imagePullPolicy: IfNotPresent
         name: linstor-satellite
         ports:
@@ -395,8 +395,5 @@ spec:
             defaultMode: 420
             secretName: linstor-client-https-cert
   updateStrategy:
-    rollingUpdate:
-      maxSurge: 0
-      maxUnavailable: 100%
-    type: RollingUpdate
+    type: OnDelete
 {{- end }}

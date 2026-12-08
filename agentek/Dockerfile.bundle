@@ -1,0 +1,4 @@
+ARG BASE
+FROM ${BASE}
+COPY templates/ /templates/
+COPY files/ /files/
