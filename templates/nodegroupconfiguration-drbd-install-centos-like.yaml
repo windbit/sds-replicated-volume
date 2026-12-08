@@ -272,15 +272,15 @@ spec:
     CLUSTER_DNS="{{ .Values.global.discovery.clusterDNSAddress }}"
     SPAAS_FQDN="spaas.d8-{{ .Chart.Name }}.svc.{{ .Values.global.discovery.clusterDomain }}"
 
-    MODULE_REGISTRY_AUTH="$(echo {{ .Values.sdsReplicatedVolume.registry.dockercfg }} | base64 -d | jq -r '.auths[].auth // ""' | base64 -d)"
+    MODULE_REGISTRY_AUTH="$(echo {{ .Values.global.modulesImages.registry.dockercfg }} | base64 -d | jq -r '.auths[].auth // ""' | base64 -d)"
     {{- if or (hasPrefix "dev" .Values.global.deckhouseVersion) (hasSuffix "dev" .Values.global.deckhouseVersion) (semverCompare ">=1.58" .Values.global.deckhouseVersion) }}
     MODULE_SCHEME="{{ .Values.sdsReplicatedVolume.registry.scheme }}"
     {{- else }}
     MODULE_SCHEME="{{ .Values.sdsReplicatedVolume.registryScheme }}"
     {{- end }}
-    MODULE_REGISTRY_ADDRESS=$(echo {{ .Values.sdsReplicatedVolume.registry.base }} | cut -f 1 -d '/')
-    MODULE_REGISTRY_PATH="/"$(echo {{ .Values.sdsReplicatedVolume.registry.base }} | cut -f 2- -d '/')"/sds-replicated-volume"
-    MODULE_REPOSITORY="{{ .Values.sdsReplicatedVolume.registry.base }}"
+    MODULE_REGISTRY_ADDRESS=$(echo {{ include "agentek_sds_platform_module_registry" . }} | cut -f 1 -d '/')
+    MODULE_REGISTRY_PATH="/"$(echo {{ include "agentek_sds_platform_module_registry" . }} | cut -f 2- -d '/')"/sds-replicated-volume"
+    MODULE_REPOSITORY="{{ include "agentek_sds_platform_module_registry" . }}"
 
     is_master=$(bb-kubectl --kubeconfig $kubeconfig  get node "$(hostname)" -o json | jq -c '.metadata.labels | contains({"node-role.kubernetes.io/control-plane": ""})')
     if [ $is_master == "true" ]; then

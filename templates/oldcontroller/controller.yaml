@@ -22,6 +22,7 @@
   "podSecurityContext" "deckhouse"
   "additionalControllerEnvs" $linstorEnvs
   "controllerImageName" "oldcontroller"
+  "controllerImage" (include "agentek_sds_pinned_image" (list . "oldcontroller"))
   "controllerMetricsPort" (int .Values.sdsReplicatedVolume.internal.oldControllerMetricsPort)
   "controllerMetricsProxyPort" (int .Values.sdsReplicatedVolume.internal.oldControllerMetricsProxyPort)
 }}

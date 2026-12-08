@@ -57,8 +57,12 @@ spec:
   selector:
     matchLabels:
       app: linstor-controller
+  minReadySeconds: 3
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   template:
     metadata:
       name: linstor-controller
@@ -143,7 +147,7 @@ spec:
                 key: MASTER_PASSPHRASE
                 name: linstor-passphrase
           {{- end }}
-        image: {{ include "helm_lib_module_image" (list . "linstorServer") }}
+        image: {{ include "agentek_sds_pinned_image" (list . "linstor-server") }}
         imagePullPolicy: IfNotPresent
         livenessProbe:
           exec:
