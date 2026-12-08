@@ -38,7 +38,7 @@ trap 'rm -rf -- "${work:?}"' EXIT
 publish() {
   local image="$1"
   if [[ "$PUSH" != 1 ]]; then
-    echo "$PULL_REGISTRY/${image#"$REPO"/}@sha256:unpublished"
+    echo "$PULL_REGISTRY/${image#"$REPO"/} (not pushed)"
     return
   fi
   docker push -q "$image" >&2
