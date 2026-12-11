@@ -9,4 +9,5 @@ en:
     - "`linstor-resources-cleaner` waits up to 60 seconds for the resource list and skips the cycle when LINSTOR returns no valid list; it used to treat such an answer as an empty list and remove the resource files of the node."
     - "The storage watchers of `sds-replicated-volume-controller` run only on the elected leader and stop the reconciliation pass when the LINSTOR connection drops."
     - "Prometheus collects `linstor_error_reports_count` with a separate one-minute scrape, regular scrapes skip error reports."
+    - "`linstor-satellite` runs with `-Xmx2g -XX:+ExitOnOutOfMemoryError`: without a heap limit the JVM took a quarter of host RAM and grew to 13–15 GiB with a live set under 1 GiB."
     - "`linstor-node` uses `OnDelete` updates so satellites restart one node at a time; `linstor-controller` rolls out with a surge replica."
