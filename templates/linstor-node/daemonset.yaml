@@ -173,6 +173,10 @@ spec:
             value: https://spaas.d8-{{ .Chart.Name }}.svc:2020
           - name: LB_SELINUX_AS
             value: modules_object_t
+          # Without -Xmx the JVM takes 1/4 of host RAM and keeps garbage there: 13-15 GiB on a 64 GiB node
+          # while the live set is under 1 GiB. Exit on OOM lets kubelet restart a stuck satellite.
+          - name: JAVA_OPTS
+            value: -Xmx4g -XX:+ExitOnOutOfMemoryError
           - name: NODE_IP
             valueFrom:
               fieldRef:
