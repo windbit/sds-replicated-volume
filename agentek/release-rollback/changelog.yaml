@@ -1,0 +1,5 @@
+version: 0.9.21
+module: sds-replicated-volume
+en:
+  date: "2026-12-08"
+  summary: "Rollback release of the Agentek fork: `linstor-server` and `oldcontroller` return to the upstream v0.9.19 images, so the LINSTOR property patch, the leader-only liveness probe, the cleaner timeout and the leader-only watchers are reverted. The module templates of the fork stay in place: upstream images come from the platform registry, `linstor-node` keeps `OnDelete` updates, error reports keep a separate scrape."
