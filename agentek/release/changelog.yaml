@@ -1,11 +1,11 @@
-version: 0.9.20
+version: 0.9.22
 module: sds-replicated-volume
 en:
-  date: "2026-12-08"
+  date: "2026-12-11"
   summary: "Agentek fork of upstream v0.9.19 for the LINSTOR control plane: LINSTOR keeps updated resource properties after a controller restart, the standby controller no longer fails its liveness probe when the leader is slow, and storage watchers, the resource cleaner and error-report metrics stop overloading the LINSTOR API."
   fixes:
     - "LINSTOR with the Kubernetes database writes the new value of an updated property instead of the old one, so `DrbdOptions/Resource/quorum` and other properties survive a controller restart."
-    - "The liveness probe of a standby `linstor-controller` checks only its local election endpoint; the LINSTOR API checks run on the leader."
+    - "The liveness probe of a standby `linstor-controller` checks only its local election endpoint; the LINSTOR API checks run on the leader and pass while its API is still starting, so a new leader is not restarted during the minutes it loads the database."
     - "`linstor-resources-cleaner` waits up to 60 seconds for the resource list and skips the cycle when LINSTOR returns no valid list; it used to treat such an answer as an empty list and remove the resource files of the node."
     - "The storage watchers of `sds-replicated-volume-controller` run only on the elected leader and stop the reconciliation pass when the LINSTOR connection drops."
     - "Prometheus collects `linstor_error_reports_count` with a separate one-minute scrape, regular scrapes skip error reports."
