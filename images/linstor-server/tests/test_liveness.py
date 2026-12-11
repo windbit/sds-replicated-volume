@@ -16,10 +16,15 @@ class LinstorLivenessTest(unittest.TestCase):
         self.root = pathlib.Path(self.tmp.name)
         self.log = self.root / "calls"
         self.mock("cat", '''if [ "$1" = /var/run/secrets/kubernetes.io/serviceaccount/token ]; then printf token; else /bin/cat "$@"; fi''')
-        self.mock("curl", '''case "$*" in *localhost:9999*) exit "${MOCK_LOCAL_STATUS:-0}";; esac
+        self.mock("curl", '''case "$*" in
+  *localhost:9999*) exit "${MOCK_LOCAL_STATUS:-0}";;
+  *127.0.0.1:3370*) exit "${MOCK_LOCAL_LINSTOR_STATUS:-0}";;
+esac
 /bin/cat >/dev/null
 [ "${MOCK_API_STATUS:-0}" = 0 ] || exit "$MOCK_API_STATUS"
 printf '%s' "$MOCK_LEASE_JSON"''')
+        self.mock("date", '''if [ "$2" = -d ]; then /bin/date "$@"; else printf '1797007870\\n'; fi''')
+        self.mock("ps", '''printf '    %s\\n' "${MOCK_CONTAINER_AGE:-3600}"''')
         self.mock("linstor", '''printf '%s\\n' "$*" >> "$MOCK_CALL_LOG"
 [ "${MOCK_LINSTOR_HANG:-0}" = 0 ] || sleep 30
 [ "${MOCK_LINSTOR_STATUS:-0}" = 0 ] || exit "$MOCK_LINSTOR_STATUS"
@@ -69,6 +74,46 @@ case "$*" in *storage-pool*) printf '%s' "$MOCK_POOLS_JSON";; *) printf '%s' "$M
         result = self.run_probe()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.log.read_text().splitlines()), 2)
+
+    def lease_acquired_at(self, acquired_at):
+        return json.dumps({"spec": {"holderIdentity": "pod-a", "acquireTime": acquired_at}})
+
+    def test_new_leader_can_initialize_before_api_checks(self):
+        result = self.run_probe(
+            MOCK_LEASE_JSON=self.lease_acquired_at("2026-12-11T16:49:15.106709Z"),
+            MOCK_LOCAL_LINSTOR_STATUS="7",
+            MOCK_LINSTOR_STATUS="1",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_restarted_leader_with_same_pod_identity_gets_startup_grace(self):
+        result = self.run_probe(
+            MOCK_LEASE_JSON=self.lease_acquired_at("2026-12-11T15:00:00Z"),
+            MOCK_CONTAINER_AGE="115",
+            MOCK_LOCAL_LINSTOR_STATUS="7",
+            MOCK_LINSTOR_STATUS="1",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_new_leader_runs_full_check_once_local_api_is_up(self):
+        result = self.run_probe(
+            MOCK_LEASE_JSON=self.lease_acquired_at("2026-12-11T16:49:15Z"),
+            MOCK_LINSTOR_STATUS="1",
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertTrue(self.log.exists())
+
+    def test_startup_grace_is_bounded_and_requires_a_valid_acquire_time(self):
+        for acquired_at in ("2026-12-11T16:48:10Z", "2026-12-11T16:51:11Z", "invalid", None):
+            with self.subTest(acquired_at=acquired_at):
+                result = self.run_probe(
+                    MOCK_LEASE_JSON=self.lease_acquired_at(acquired_at),
+                    MOCK_LOCAL_LINSTOR_STATUS="7",
+                    MOCK_LINSTOR_STATUS="1",
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_leader_rejects_linstor_error_and_invalid_json(self):
         for overrides in ({"MOCK_LINSTOR_STATUS": "1"}, {"MOCK_NODES_JSON": "invalid"}, {"MOCK_NODES_JSON": ""}):

@@ -14,7 +14,20 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# This is default linstor controller liveness probe
+LEADER_STARTUP_GRACE_SECONDS=180
+
+within_startup_grace() {
+  # При рестарте контейнера с тем же именем пода Lease может сохранить acquireTime.
+  container_age=$(ps -p 1 -o etimes=) && [ "$container_age" -ge 0 ] &&
+    [ "$container_age" -lt "$LEADER_STARTUP_GRACE_SECONDS" ] && return 0
+
+  acquired_at=$(printf '%s' "$1" | jq -er '.spec.acquireTime | strings | select(length > 0)') || return 1
+  acquired_epoch=$(date -u -d "$acquired_at" +%s 2>/dev/null) || return 1
+  now_epoch=$(date -u +%s) || return 1
+  leader_age=$((now_epoch - acquired_epoch))
+  [ "$leader_age" -ge 0 ] && [ "$leader_age" -lt "$LEADER_STARTUP_GRACE_SECONDS" ]
+}
+
 if ! curl --connect-timeout 3 --max-time 5 -sf http://localhost:9999/ > /dev/null; then
   exit 1
 fi
@@ -27,6 +40,12 @@ token=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token) || exit 0
 lease=$(printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -fsS --connect-timeout 2 --max-time 4 --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt --config - "https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}/apis/coordination.k8s.io/v1/namespaces/${K8S_AWAIT_ELECTION_LOCK_NAMESPACE}/leases/${K8S_AWAIT_ELECTION_LOCK_NAME}") || exit 0
 holder=$(printf '%s' "$lease" | jq -er '.spec.holderIdentity | strings | select(length > 0)') || exit 0
 if [ "$holder" != "$K8S_AWAIT_ELECTION_IDENTITY" ]; then
+  exit 0
+fi
+
+# Резерв может стать лидером спустя часы после запуска пода, а API открывается после чтения базы.
+if within_startup_grace "$lease" &&
+  ! curl --connect-timeout 2 --max-time 3 -sf http://127.0.0.1:3370/ > /dev/null; then
   exit 0
 fi
 
