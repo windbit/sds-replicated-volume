@@ -1,0 +1,17 @@
+ARG BASE
+FROM ${BASE}
+ARG LINSTOR_VERSION
+RUN --mount=type=bind,source=packages,target=/candidate-packages,ro \
+    set -eu; \
+    rpm -Uvh /candidate-packages/*.rpm; \
+    for package in linstor-common linstor-controller linstor-satellite; do \
+        test "$(rpm -q --queryformat '%{VERSION}' "$package")" = "$LINSTOR_VERSION"; \
+    done; \
+    for component in server controller satellite; do \
+        test -f "/usr/share/linstor-server/lib/$component-$LINSTOR_VERSION.jar"; \
+    done; \
+    test ! -e /usr/share/linstor-server/lib/server-1.24.2.jar; \
+    test ! -e /usr/share/linstor-server/lib/controller-1.24.2.jar; \
+    test ! -e /usr/share/linstor-server/lib/satellite-1.24.2.jar
+COPY --chmod=0755 liveness.sh /liveness.sh
+COPY --chmod=0755 cleaner.py /cleaner.py
