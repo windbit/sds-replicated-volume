@@ -1,0 +1,376 @@
+diff --git a/controller/src/main/java/com/linbit/linstor/dbcp/k8s/crd/DbK8sCrd.java b/controller/src/main/java/com/linbit/linstor/dbcp/k8s/crd/DbK8sCrd.java
+index 185cdd8..a90345f 100644
+--- a/controller/src/main/java/com/linbit/linstor/dbcp/k8s/crd/DbK8sCrd.java
++++ b/controller/src/main/java/com/linbit/linstor/dbcp/k8s/crd/DbK8sCrd.java
+@@ -35,6 +35,7 @@ import java.util.Set;
+ import java.util.TreeMap;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ 
++import com.fasterxml.jackson.databind.DeserializationFeature;
+ import com.fasterxml.jackson.databind.ObjectMapper;
+ import com.fasterxml.jackson.databind.SerializationFeature;
+ import com.google.inject.Provider;
+@@ -342,6 +343,7 @@ public class DbK8sCrd implements ControllerK8sCrdDatabase
+         }
+ 
+         final ObjectMapper customMapper = new ObjectMapper();
++        customMapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+         k8sClient = new KubernetesClientBuilder()
+             .withConfig(new ConfigBuilder().withRequestRetryBackoffLimit(ctrlCfg.getK8sRequestRetries()).build())
+             .withKubernetesSerialization(new KubernetesSerialization(customMapper, true))
+diff --git a/controller/src/main/java/com/linbit/linstor/dbdrivers/PropsDbDriver.java b/controller/src/main/java/com/linbit/linstor/dbdrivers/PropsDbDriver.java
+index ce7caaa..053f141 100644
+--- a/controller/src/main/java/com/linbit/linstor/dbdrivers/PropsDbDriver.java
++++ b/controller/src/main/java/com/linbit/linstor/dbdrivers/PropsDbDriver.java
+@@ -2,6 +2,7 @@ package com.linbit.linstor.dbdrivers;
+ 
+ import com.linbit.linstor.annotation.Nullable;
+ import com.linbit.linstor.annotation.SystemContext;
++import com.linbit.linstor.dbdrivers.DatabaseDriverInfo.DatabaseType;
+ import com.linbit.linstor.dbdrivers.interfaces.PropsCtrlDatabaseDriver;
+ import com.linbit.linstor.dbdrivers.interfaces.PropsDatabaseDriver.PropsDbEntry;
+ import com.linbit.linstor.dbdrivers.interfaces.updater.SingleColumnDatabaseDriver;
+@@ -49,11 +50,22 @@ public class PropsDbDriver extends AbsProtectedDatabaseDriver<PropsDbEntry, Void
+         setColumnSetter(PROP_KEY, propDbEntry -> propDbEntry.propKey);
+         setColumnSetter(PROP_VALUE, propDbEntry -> propDbEntry.propValue);
+ 
+-        valueDriver = generateSingleColumnDriver(
++        SingleColumnDatabaseDriver<PropsDbEntry, String> generatedValueDriver = generateSingleColumnDriver(
+             PROP_VALUE,
+             propDbEntry -> propDbEntry.propValue,
+             Function.identity()
+         );
++        if (dbEngineRef.getType() == DatabaseType.K8S_CRD)
++        {
++            valueDriver = (oldEntry, newValue) -> generatedValueDriver.update(
++                new PropsDbEntry(oldEntry.propsInstance, oldEntry.propKey, newValue),
++                newValue
++            );
++        }
++        else
++        {
++            valueDriver = generatedValueDriver;
++        }
+         cachedPropsConMap = new HashMap<>();
+     }
+ 
+diff --git a/controller/src/main/java/com/linbit/linstor/transaction/ControllerK8sCrdTransactionMgr.java b/controller/src/main/java/com/linbit/linstor/transaction/ControllerK8sCrdTransactionMgr.java
+index c841fba..e34e561 100644
+--- a/controller/src/main/java/com/linbit/linstor/transaction/ControllerK8sCrdTransactionMgr.java
++++ b/controller/src/main/java/com/linbit/linstor/transaction/ControllerK8sCrdTransactionMgr.java
+@@ -22,9 +22,6 @@ import java.util.function.Function;
+ import java.util.function.Supplier;
+ 
+ import io.fabric8.kubernetes.api.model.KubernetesResourceList;
+-import io.fabric8.kubernetes.api.model.ListOptionsBuilder;
+-import io.fabric8.kubernetes.api.model.apiextensions.v1.CustomResourceDefinition;
+-import io.fabric8.kubernetes.api.model.apiextensions.v1.CustomResourceDefinitionList;
+ import io.fabric8.kubernetes.client.KubernetesClient;
+ import io.fabric8.kubernetes.client.KubernetesClientException;
+ import io.fabric8.kubernetes.client.dsl.MixedOperation;
+@@ -105,26 +102,19 @@ public class ControllerK8sCrdTransactionMgr implements TransactionMgrK8sCrd
+ 
+     public @Nullable Integer getDbVersion()
+     {
+-        Integer ret = null;
+-        CustomResourceDefinitionList list = k8sClient.apiextensions().v1().customResourceDefinitions()
+-            .list(new ListOptionsBuilder().build());
+-        if (!list.getItems().isEmpty())
++        try
++        {
++            List<LinstorVersionCrd> versions = linstorVersionClient.list().getItems();
++            return versions == null || versions.isEmpty() ? null : versions.get(0).getSpec().version;
++        }
++        catch (KubernetesClientException exc)
+         {
+-            for (CustomResourceDefinition crd : list.getItems())
++            if (exc.getCode() == HttpURLConnection.HTTP_NOT_FOUND)
+             {
+-                if (crd.getStatus().getAcceptedNames().getPlural().equals(LinstorVersionCrd.LINSTOR_CRD_NAME))
+-                {
+-                    // k8s knows about the schema, we still need to get the actual linstorversion instance
+-                    List<LinstorVersionCrd> linstorVersionList = linstorVersionClient.list().getItems();
+-                    if (linstorVersionList != null && !linstorVersionList.isEmpty())
+-                    {
+-                        ret = linstorVersionList.get(0).getSpec().version;
+-                    }
+-                    break;
+-                }
++                return null;
+             }
++            throw exc;
+         }
+-        return ret;
+     }
+ 
+     @Override
+diff --git a/linstor.spec b/linstor.spec
+index 62891f8..8653f24 100644
+--- a/linstor.spec
++++ b/linstor.spec
+@@ -30,7 +30,7 @@ BuildRequires: java-21-openjdk-headless java-21-openjdk-devel python3
+ BuildRequires: java-11-openjdk-headless java-11-openjdk-devel python3
+ %define GRADLE_JAVA_HOME -PjavaHome=/usr/lib/jvm/jre-11
+ %else
+-BuildRequires: java-11-openjdk-headless java-11-openjdk-devel python2
++BuildRequires: java-11-openjdk-headless java-11-openjdk-devel python3
+ %define GRADLE_JAVA_HOME -PjavaHome=/usr/lib/jvm/jre-11
+ %endif
+ %endif
+@@ -81,13 +81,11 @@ cp %{_builddir}/%{NAME_VERS}/scripts/linstor_satellite-example.toml %{buildroot}
+ ### common
+ %package common
+ Summary: Common files shared between controller and satellite
++Group: System Environment/Daemons
+ %if 0%{?rhel} > 9
+ Requires: java-21-openjdk-headless
+-%else
+-Requires: jre-11-headless
+-%endif
+-## This should really be included in the jre-headless dependencies, but it isn't.
+ Requires: tzdata-java
++%endif
+ 
+ %description common
+ Linstor shared components between linstor-controller and linstor-satellite
+@@ -104,11 +102,10 @@ Linstor shared components between linstor-controller and linstor-satellite
+ ### controller
+ %package controller
+ Summary: Linstor controller specific files
++Group: System Environment/Daemons
+ Requires: linstor-common = %{version}
+ %if 0%{?rhel} > 9
+ Requires(post): java-21-openjdk-headless
+-%else
+-Requires(post): jre-11-headless
+ %endif
+ 
+ %description controller
+@@ -127,7 +124,7 @@ Linstor controller manages linstor satellites and persistant data storage.
+ %{_unitdir}/linstor-controller.service
+ %{FIREWALLD_SERVICES}/linstor-controller.xml
+ 
+-%posttrans controller
++%post controller
+ %{LS_PREFIX}/bin/controller.postinst.sh
+ %systemd_post linstor-controller.service
+ test -f %{_bindir}/firewall-cmd && firewall-cmd --reload --quiet || :
+@@ -138,6 +135,7 @@ test -f %{_bindir}/firewall-cmd && firewall-cmd --reload --quiet || :
+ ### satellite
+ %package satellite
+ Summary: Linstor satellite specific files
++Group: System Environment/Daemons
+ Requires: linstor-common = %{version}
+ Requires: lvm2
+ 
+diff --git a/satellite/src/main/java/com/linbit/linstor/layer/dmsetup/DmSetupUtils.java b/satellite/src/main/java/com/linbit/linstor/layer/dmsetup/DmSetupUtils.java
+index f582189..c89524a 100644
+--- a/satellite/src/main/java/com/linbit/linstor/layer/dmsetup/DmSetupUtils.java
++++ b/satellite/src/main/java/com/linbit/linstor/layer/dmsetup/DmSetupUtils.java
+@@ -17,6 +17,10 @@ import com.linbit.utils.ExceptionThrowingConsumer;
+ import com.linbit.utils.StringUtils;
+ 
+ import java.io.IOException;
++import java.nio.file.FileAlreadyExistsException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.file.Paths;
+ import java.util.HashSet;
+ import java.util.Set;
+ import java.util.regex.Matcher;
+@@ -186,6 +190,99 @@ public class DmSetupUtils
+         return ret;
+     }
+ 
++    public static void fixSymlinkForDevice(ExtCmd extCmd, String devicePath) throws StorageException
++    {
++        try
++        {
++            OutputData outputData = extCmd.exec("dmsetup", "ls");
++            ExtCmdUtils.checkExitCode(
++                outputData,
++                StorageException::new,
++                "listing devices from dmsetup ls failed "
++            );
++
++            String stdOut = new String(outputData.stdoutData);
++            Matcher matcher = DM_SETUP_LS_PATTERN.matcher(stdOut);
++            String dmName = resolveDMName(devicePath);
++            String dmPath = "/dev/mapper/" + dmName;
++            String minor = null;
++
++            while (matcher.find())
++            {
++                if (matcher.group(1).equals(dmName))
++                {
++                    minor = matcher.group(3);
++                    break;
++                }
++            }
++
++            if (minor == null)
++            {
++                throw new StorageException(
++                    "Device \"" + dmName + "\" (generated from \"" + devicePath + "\") not found in dmsetup output:\n\n" + stdOut
++                );
++            }
++
++            Path target = Paths.get("/dev/dm-" + minor);
++            if (!Files.exists(target))
++            {
++                throw new StorageException("Device does not exist: " + target);
++            }
++            ensureDeviceLink(Paths.get(dmPath), target);
++            ensureDeviceLink(Paths.get(devicePath), target);
++        }
++        catch (IOException ioExc)
++        {
++            throw new StorageException(
++                "Failed to fix device symlink",
++                ioExc
++            );
++        }
++        catch (ChildProcessTimeoutException exc)
++        {
++            throw new StorageException(
++                "Fixing device symlink timed out",
++                exc
++            );
++        }
++    }
++
++    private static void ensureDeviceLink(Path link, Path target) throws IOException
++    {
++        if (Files.exists(link))
++        {
++            if (!Files.isSameFile(link, target))
++            {
++                throw new IOException("Device path points to a different device: " + link);
++            }
++            return;
++        }
++        Files.createDirectories(link.getParent());
++        try
++        {
++            Files.createSymbolicLink(link, link.getParent().relativize(target));
++        }
++        catch (FileAlreadyExistsException exc)
++        {
++            if (!Files.isSameFile(link, target))
++            {
++                throw exc;
++            }
++        }
++    }
++
++    private static String resolveDMName(String devicePath) throws StorageException
++    {
++        Path path = Paths.get(devicePath);
++        if (!path.isAbsolute() || !path.equals(path.normalize()) || !path.startsWith("/dev") || path.getNameCount() != 3)
++        {
++            throw new StorageException("Unsupported device path: " + devicePath);
++        }
++        String group = path.getName(1).toString();
++        String volume = path.getName(2).toString();
++        return group.equals("mapper") ? volume : group.replace("-", "--") + "-" + volume.replace("-", "--");
++    }
++
+     public static void remove(ExtCmd extCmd, String identifier) throws StorageException
+     {
+         Commands.genericExecutor(
+diff --git a/satellite/src/main/java/com/linbit/linstor/layer/drbd/DrbdLayer.java b/satellite/src/main/java/com/linbit/linstor/layer/drbd/DrbdLayer.java
+index 987e617..1307a95 100644
+--- a/satellite/src/main/java/com/linbit/linstor/layer/drbd/DrbdLayer.java
++++ b/satellite/src/main/java/com/linbit/linstor/layer/drbd/DrbdLayer.java
+@@ -31,6 +31,7 @@ import com.linbit.linstor.core.pojos.LocalPropsChangePojo;
+ import com.linbit.linstor.core.types.TcpPortNumber;
+ import com.linbit.linstor.dbdrivers.DatabaseException;
+ import com.linbit.linstor.layer.DeviceLayer;
++import com.linbit.linstor.layer.dmsetup.DmSetupUtils;
+ import com.linbit.linstor.layer.drbd.drbdstate.DiskState;
+ import com.linbit.linstor.layer.drbd.drbdstate.DrbdConnection;
+ import com.linbit.linstor.layer.drbd.drbdstate.DrbdEventPublisher;
+@@ -1146,6 +1147,18 @@ public class DrbdLayer implements DeviceLayer
+             metaDiskPath = drbdVlmData.getDataDevice();
+         }
+ 
++        if (!Files.exists(Paths.get(metaDiskPath))) {
++            errorReporter.logWarning("Device path %s does not exist, fixing symlink", metaDiskPath);
++            try
++            {
++                DmSetupUtils.fixSymlinkForDevice(extCmdFactory.create(), metaDiskPath);
++            }
++            catch (StorageException exc)
++            {
++                errorReporter.reportError(exc);
++            }
++        }
++
+         MdSuperblockBuffer mdUtils = new MdSuperblockBuffer();
+         try
+         {
+diff --git a/satellite/src/main/java/com/linbit/linstor/layer/luks/LuksLayer.java b/satellite/src/main/java/com/linbit/linstor/layer/luks/LuksLayer.java
+index cdca0b6..d82eb70 100644
+--- a/satellite/src/main/java/com/linbit/linstor/layer/luks/LuksLayer.java
++++ b/satellite/src/main/java/com/linbit/linstor/layer/luks/LuksLayer.java
+@@ -35,7 +35,7 @@ import com.linbit.linstor.storage.interfaces.categories.resource.AbsRscLayerObje
+ import com.linbit.linstor.storage.interfaces.categories.resource.VlmProviderObject;
+ import com.linbit.linstor.storage.interfaces.categories.resource.VlmProviderObject.Size;
+ import com.linbit.linstor.storage.kinds.DeviceLayerKind;
+-import com.linbit.linstor.storage.utils.Commands;
++import com.linbit.linstor.layer.storage.utils.StltProviderUtils;
+ 
+ import javax.inject.Inject;
+ import javax.inject.Provider;
+@@ -369,15 +369,15 @@ public class LuksLayer implements DeviceLayer
+                 }
+ 
+                 vlmData.setAllocatedSize(
+-                    Commands.getBlockSizeInKib(
+-                        extCmdFactory.create(),
+-                        vlmData.getDataDevice()
++                    StltProviderUtils.getAllocatedSize(
++                        vlmData.getDataDevice(),
++                        extCmdFactory.create()
+                     )
+                 );
+                 vlmData.setUsableSize(
+-                    Commands.getBlockSizeInKib(
+-                        extCmdFactory.create(),
+-                        vlmData.getDevicePath()
++                    StltProviderUtils.getAllocatedSize(
++                        vlmData.getDevicePath(),
++                        extCmdFactory.create()
+                     )
+                 );
+                 vlmData.setSizeState(Size.AS_EXPECTED);
+diff --git a/satellite/src/main/java/com/linbit/linstor/layer/storage/utils/StltProviderUtils.java b/satellite/src/main/java/com/linbit/linstor/layer/storage/utils/StltProviderUtils.java
+index 94aea97..796ba64 100644
+--- a/satellite/src/main/java/com/linbit/linstor/layer/storage/utils/StltProviderUtils.java
++++ b/satellite/src/main/java/com/linbit/linstor/layer/storage/utils/StltProviderUtils.java
+@@ -1,10 +1,14 @@
+ package com.linbit.linstor.layer.storage.utils;
+ 
+ import com.linbit.extproc.ExtCmd;
++import com.linbit.linstor.layer.dmsetup.DmSetupUtils;
+ import com.linbit.linstor.storage.StorageException;
+ import com.linbit.linstor.storage.interfaces.categories.resource.VlmProviderObject;
+ import com.linbit.linstor.storage.utils.Commands;
+ 
++import java.nio.file.Files;
++import java.nio.file.Path;
++
+ public class StltProviderUtils
+ {
+     public static long getAllocatedSize(VlmProviderObject<?> vlmData, ExtCmd extCmd)
+@@ -47,6 +51,10 @@ public class StltProviderUtils
+     public static long getAllocatedSize(String blockdef, ExtCmd extCmd)
+         throws StorageException
+     {
++        if (!Files.exists(Path.of(blockdef)))
++        {
++            DmSetupUtils.fixSymlinkForDevice(extCmd, blockdef);
++        }
+         return Commands.getBlockSizeInKib(extCmd, blockdef);
+     }
+ 
