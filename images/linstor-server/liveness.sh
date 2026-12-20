@@ -47,8 +47,20 @@ if printf '%s\n' "$reports" | grep -q 'No active connection to satellite'; then
   exit 1
 fi
 
-# Check if there are symptoms of lost connection in linstor controller logs
-if [ -f /var/log/linstor-controller/linstor-Controller.log ] && tail -n 1000 /var/log/linstor-controller/linstor-Controller.log | grep -q 'Target decrypted buffer is too small'; then
-  exit 1
+# emptyDir survives container restarts; only the current election process owns these log errors.
+controller_log=/var/log/linstor-controller/linstor-Controller.log
+if [ -r "$controller_log" ]; then
+  started=$(LC_ALL=C ps -p 1 -o lstart=) || exit 0
+  [ -n "$started" ] || exit 0
+  started=$(LC_ALL=C date -d "$started" '+%Y_%m_%d %H:%M:%S') || exit 0
+  if tail -n 1000 "$controller_log" | LC_ALL=C awk -v started="$started" '
+    /Target decrypted buffer is too small/ &&
+      $1 ~ /^[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]$/ &&
+      $2 ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9]+$/ &&
+      substr($0, 1, 19) >= started { found = 1 }
+    END { exit !found }
+  '; then
+    exit 1
+  fi
 fi
 exit 0

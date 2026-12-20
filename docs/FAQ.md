@@ -12,7 +12,7 @@ As for any other configurations, the module may work, but its smooth operation i
 
 **A standby controller checks only its local leader election process.** The probe reads the `Lease` to identify the leader. If the Kubernetes API is unavailable, the probe uses only the local check result.
 
-The leader also checks satellite connections and looks for a decryption error in its own log. The probe limits the duration of each LINSTOR request. A request timeout by itself does not restart the controller.
+The leader also checks satellite connections and looks for decryption errors logged since the current container started. The probe limits the duration of each LINSTOR request. A request timeout by itself does not restart the controller.
 
 ## What is difference between LVM and LVMThin?
 

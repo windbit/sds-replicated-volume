@@ -15,6 +15,10 @@ class LinstorLivenessTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)
         self.log = self.root / "calls"
+        self.controller_log = self.root / "linstor-Controller.log"
+        self.probe = self.root / "liveness.sh"
+        self.probe.write_text(PROBE.read_text().replace("/var/log/linstor-controller/linstor-Controller.log", str(self.controller_log)))
+        self.mock("ps", "printf '%s\\n' 'Sat Dec 20 11:19:00 2026'")
         self.mock("cat", '''if [ "$1" = /var/run/secrets/kubernetes.io/serviceaccount/token ]; then printf token; else /bin/cat "$@"; fi''')
         self.mock("curl", '''case "$*" in *localhost:9999*) exit "${MOCK_LOCAL_STATUS:-0}";; esac
 /bin/cat >/dev/null
@@ -26,6 +30,7 @@ printf '%s' "$MOCK_LEASE_JSON"''')
 case "$*" in *storage-pool*) printf '%s' "$MOCK_POOLS_JSON";; *) printf '%s' "$MOCK_NODES_JSON";; esac''')
         self.env = {
             "PATH": f"{self.root}:/usr/bin:/bin",
+            "TZ": "UTC",
             "K8S_AWAIT_ELECTION_IDENTITY": "pod-a",
             "K8S_AWAIT_ELECTION_LOCK_NAMESPACE": "test-ns",
             "K8S_AWAIT_ELECTION_LOCK_NAME": "linstor",
@@ -42,25 +47,36 @@ case "$*" in *storage-pool*) printf '%s' "$MOCK_POOLS_JSON";; *) printf '%s' "$M
         path.write_text("#!/bin/sh\n" + content + "\n")
         path.chmod(0o700)
 
-    def run_probe(self, *, probe=PROBE, **overrides):
+    def run_probe(self, **overrides):
         env = os.environ.copy()
         env.update(self.env)
         env.update(overrides)
-        return subprocess.run(["/bin/sh", str(probe)], env=env, capture_output=True, text=True, timeout=5)
+        return subprocess.run(["/bin/sh", str(self.probe)], env=env, capture_output=True, text=True, timeout=5)
 
-    def test_stale_tls_log_only_fails_the_leader_probe(self):
-        controller_log = self.root / "linstor-Controller.log"
-        controller_log.write_text("Target decrypted buffer is too small!\n")
-        probe = self.root / "liveness.sh"
-        probe.write_text(PROBE.read_text().replace("/var/log/linstor-controller/linstor-Controller.log", str(controller_log)))
+    def write_tls_error(self, timestamp):
+        self.controller_log.write_text(f"{timestamp} [SslConnector] ERROR Target decrypted buffer is too small!\n")
 
-        standby = self.run_probe(probe=probe, MOCK_LEASE_JSON=json.dumps({"spec": {"holderIdentity": "pod-b"}}))
-        self.assertEqual(standby.returncode, 0, standby.stderr)
+    def test_standby_ignores_tls_log(self):
+        self.write_tls_error("2026_12_20 11:19:00.001")
+        result = self.run_probe(MOCK_LEASE_JSON=json.dumps({"spec": {"holderIdentity": "pod-b"}}))
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.log.exists())
 
-        leader = self.run_probe(probe=probe)
-        self.assertEqual(leader.returncode, 1, leader.stderr)
+    def test_leader_ignores_tls_error_from_previous_container(self):
+        self.write_tls_error("2026_12_20 11:02:20.548")
+        result = self.run_probe()
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.log.read_text().splitlines()), 2)
+
+    def test_leader_rejects_tls_error_from_current_container(self):
+        self.write_tls_error("2026_12_20 11:19:00.001")
+        result = self.run_probe()
+        self.assertEqual(result.returncode, 1, result.stderr)
+
+    def test_leader_ignores_tls_error_without_timestamp(self):
+        self.write_tls_error("")
+        result = self.run_probe()
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_follower_skips_shared_linstor(self):
         result = self.run_probe(MOCK_LEASE_JSON=json.dumps({"spec": {"holderIdentity": "pod-b"}}), MOCK_LINSTOR_HANG="1")
