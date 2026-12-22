@@ -804,7 +804,7 @@ DRBD uses the network for data replication. When using NAS, network load will in
 
 ## How to manually trigger the certificate renewal process?
 
-Although the certificate renewal process is automated, manual renewal might still be necessary because it can be performed during a convenient maintenance window when it is acceptable to restart the module's objects. The automated renewal does not restart any objects.
+During Helm reconciliation, the module reuses the PVC validation webhook certificate and CA from `webhooks-https-certs`. It issues a pair if the Secret is missing or incomplete. Schedule manual renewal for a maintenance window because it restarts module workloads.
 
 To manually trigger the certificate renewal process, create a `ConfigMap` named `manualcertrenewal-trigger`:
 
