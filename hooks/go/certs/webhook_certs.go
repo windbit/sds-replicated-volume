@@ -39,16 +39,6 @@ func WebhookCertConfigs() tlscertificate.GenSelfSignedTLSGroupHookConf {
 			webhookCertConfigsFromArgs(
 				[]webhookHookArgs{
 					{
-						cn:             "linstor-scheduler-admission",
-						secretName:     "linstor-scheduler-admission-certs",
-						valuesPropName: "webhookCert",
-						additionalSANs: []string{
-							"linstor-scheduler-admission",
-							fmt.Sprintf("linstor-scheduler-admission.%s", ModuleNamespace),
-							fmt.Sprintf("linstor-scheduler-admission.%s.svc", ModuleNamespace),
-						},
-					},
-					{
 						cn:             "webhooks",
 						secretName:     "webhooks-https-certs",
 						valuesPropName: "customWebhookCert",
